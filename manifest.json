@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "GamersClub Booster",
   "description": "Extensão para o Google Chrome que adiciona algumas melhorias na plataforma da GamersClub.",
-  "version": "2.96.1",
+  "version": "2.98.0",
   "icons": {
     "48": "images/icon_128.png",
     "128": "images/icon_128.png"
@@ -81,6 +81,7 @@
     {
       "resources": [
         "images/discord.svg",
+        "images/level-bar/*/*",
         "events-listener.js",
         "jquery-3.7.1.min.js"
       ],

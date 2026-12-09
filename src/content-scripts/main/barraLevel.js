@@ -1,200 +1,260 @@
-import { headers, levelColor, levelRatingXP } from '../../lib/constants';
+import { headers, levelRatingXP } from '../../lib/constants';
 import { getUserInfo } from '../../lib/dom';
+import { getKdr, getLastMatch, getLevelProgress } from '../../lib/levelProgress.mjs';
+import { getMonthlyStats } from '../../lib/profileStats.mjs';
 
-const xpRangeFromLevel = level => {
-  return {
-    minRating: levelRatingXP[level - 1],
-    maxRating: levelRatingXP[level]
+const REQUEST_TIMEOUT_MS = 8000;
+
+const fetchJson = async ( url, requestHeaders ) => {
+  const response = await fetch( url, { headers: requestHeaders, signal: AbortSignal.timeout( REQUEST_TIMEOUT_MS ) } );
+  if ( !response.ok ) { throw new Error( `HTTP ${response.status}` ); }
+  return response.json();
+};
+
+const clampLevel = level => Math.min( 21, Math.max( 0, Math.trunc( Number( level ) ) || 0 ) );
+const formatKdr = kdr => ( kdr === null ? '—' : kdr.toFixed( 2 ) );
+const svgElement = ( tag, attributes = {} ) => {
+  const element = document.createElementNS( 'http://www.w3.org/2000/svg', tag );
+  for ( const [ name, value ] of Object.entries( attributes ) ) { element.setAttribute( name, String( value ) ); }
+  return element;
+};
+
+const assetUrl = path => chrome.runtime.getURL( `/images/level-bar/${path}` );
+
+// Usa o markup nativo da GC; as classes new-badge-level-N já trazem a estilização.
+const createLevelBadge = level => {
+  const value = clampLevel( level );
+  return $( '<span>' ).addClass( `new-badge-level new-badge-level-${value}` )
+    .append( $( '<span>' ).addClass( 'badge-level-value' ).text( value ) );
+};
+
+// Cores principais das badges de level da GC (0 a 21).
+const levelColors = [
+  '#58597a', '#643284', '#5c2d84', '#532883', '#492381', '#402686', '#2d3a8a', '#2967b0', '#2967b0',
+  '#2a7bc2', '#2a8acc', '#3e9cb7', '#53a18b', '#68a761', '#7cac35', '#91b20a', '#bdb700', '#f0bc00',
+  '#f89a06', '#f46e12', '#ff0022', '#ff0022'
+];
+const maxLevelGradient = 'gcb-level-ring-max';
+
+const getLevelColor = level => levelColors[clampLevel( level )];
+
+const createRing = ( percentage, level ) => {
+  const svg = svgElement( 'svg', { viewBox: '0 0 120 120', class: 'gcb-level-ring', 'aria-hidden': 'true' } );
+  const circumference = 2 * Math.PI * 56;
+  const isMaxLevel = Number( level ) >= 21;
+
+  if ( isMaxLevel ) {
+    const gradient = svgElement( 'linearGradient', { id: maxLevelGradient, x1: 1, y1: 0, x2: 0, y2: 1 } );
+    for ( const [ offset, color ] of [ [ 0, '#ff00c0' ], [ .266, '#ff0022' ], [ .628, '#fbb800' ], [ 1, '#009fe3' ] ] ) {
+      gradient.appendChild( svgElement( 'stop', { offset, 'stop-color': color } ) );
+    }
+    const defs = svgElement( 'defs' );
+    defs.appendChild( gradient );
+    svg.appendChild( defs );
+  }
+
+  for ( const className of [ 'gcb-level-ring-track', 'gcb-level-ring-fill' ] ) {
+    const circle = svgElement( 'circle', { cx: 60, cy: 60, r: 56, class: className } );
+    if ( className === 'gcb-level-ring-fill' ) {
+      if ( isMaxLevel ) { circle.style.stroke = `url(#${maxLevelGradient})`; }
+      circle.style.strokeDasharray = String( circumference );
+      circle.style.strokeDashoffset = String( circumference * ( 1 - ( ( percentage ?? 0 ) / 100 ) ) );
+    }
+    svg.appendChild( circle );
+  }
+  return svg;
+};
+
+const createDetail = ( label, value, className = '', link = null, direction = null, icon = null ) => {
+  const detail = $( link ? '<a>' : '<span>' ).addClass( `gcb-level-detail ${className}` );
+  if ( link ) {
+    detail.attr( { href: link, title: '[GC Booster]: Abrir última partida' } );
+  }
+  if ( direction ) {
+    detail.attr( { title: `${label} de nível`, role: 'img', 'aria-label': `${label} de nível: ${value}` } );
+    detail.append( $( '<span>' ).addClass( `gcb-level-detail-icon gcb-icon-arrow-${direction}` ).attr( 'aria-hidden', 'true' ) );
+  } else {
+    if ( icon ) {
+      detail.append( $( '<span>' ).addClass( `gcb-level-detail-icon gcb-icon-${icon}` ).attr( 'aria-hidden', 'true' ) );
+    }
+    if ( label ) {
+      detail.append( $( '<span>' ).addClass( 'gcb-level-detail-label' ).text( label ) );
+    }
+  }
+  return detail.append( $( '<span>' ).addClass( 'gcb-level-detail-value' ).text( value ) );
+};
+
+const updateKdr = ( card, kdr, monthly = false ) => {
+  const info = card.find( '.gcb-level-kdr' );
+  info.attr( 'title', monthly ? '[GC Booster]: KDR deste mês' : '[GC Booster]: KDR médio' );
+  info.find( '.gcb-level-kdr-label' ).text( monthly ? 'KDR MÊS' : 'KDR' );
+  info.find( '.gcb-level-kdr-value' ).text( formatKdr( kdr ) );
+  card.find( '.gcb-level-collapsed-kdr' ).text( formatKdr( kdr ) );
+};
+
+export const createPlayerLevelCard = ( { player, progress, kdr, lastMatch, host } ) => {
+  const percentage = progress?.percentage ?? null;
+  const percentageLabel = percentage === null ? '—' : `${Math.round( percentage )}%`;
+  const card = $( '<div>' ).attr( 'id', 'gcb-bar-level' ).addClass( 'gcb-level-card' )
+    .attr( 'aria-label', 'Progresso do jogador' );
+  card.css( '--gcb-level-color', progress ? getLevelColor( progress.level ) : '' );
+  card.css( '--gcb-kdr-bg', `url("${assetUrl( 'backgrounds/menu_bg_solo.png' )}")` );
+  card.css( '--gcb-level-bg', `url("${assetUrl( 'backgrounds/navy-topographic.svg' )}")` );
+  for ( const icon of [ 'arrow-up', 'arrow-down', 'chevron-right', 'rating', 'target', 'clock' ] ) {
+    card.css( `--gcb-icon-${icon}`, `url("${assetUrl( `icons/${icon}.svg` )}")` );
+  }
+  const avatar = $( '<div>' ).addClass( 'gcb-level-avatar' ).append( createRing( percentage, progress?.level ) );
+  if ( player?.id ) {
+    const avatarUrl = `https://static.gamersclub.com.br/players/avatar/${encodeURIComponent( player.id )}/` +
+      `${encodeURIComponent( player.id )}_full.jpg`;
+    avatar.prepend( $( '<img>' ).attr( { src: avatarUrl, alt: '', loading: 'lazy' } )
+      .on( 'error', function () { $( this ).remove(); } ) );
+  }
+
+  if ( progress ) {
+    avatar.append( createLevelBadge( progress.level ).addClass( 'gcb-level-avatar-badge' ) );
+  }
+
+  const levels = $( '<div>' ).addClass( 'gcb-level-levels' );
+  if ( progress ) {
+    levels.append( createLevelBadge( progress.level ) );
+    if ( progress.nextLevel !== null ) {
+      levels.append( $( '<span>' ).addClass( 'gcb-level-chevron' ).attr( 'aria-hidden', 'true' ),
+        createLevelBadge( progress.nextLevel ).addClass( 'gcb-level-next' ) );
+    }
+  } else {
+    levels.append( $( '<span>' ).addClass( 'gcb-level-current' ).text( 'LV. —' ) );
+  }
+  const heading = $( '<div>' ).addClass( 'gcb-level-heading' ).append( levels );
+  if ( progress ) {
+    heading.append( $( '<div>' ).addClass( 'gcb-level-indicators' ).append(
+      createDetail( 'Cair', progress.pointsToDrop, 'gcb-level-loss', null, 'down' ),
+      createDetail( 'Subir', progress.nextLevel === null ? '—' : `+${Math.max( 0, progress.pointsToRise )}`,
+        'gcb-level-gain', null, 'up' )
+    ) );
+  }
+
+  const track = $( '<div>' ).addClass( 'gcb-level-track' ).attr( {
+    role: 'progressbar',
+    'aria-label': 'Progresso para o próximo nível',
+    'aria-valuemin': '0',
+    'aria-valuemax': '100',
+    'aria-valuetext': percentage === null ? 'Indisponível' : percentageLabel
+  } );
+  if ( percentage !== null ) { track.attr( 'aria-valuenow', percentage.toFixed( 2 ) ); }
+  track.append( $( '<div>' ).addClass( 'gcb-level-fill' ).css( '--gcb-level-progress', `${percentage ?? 0}%` ) );
+  const progressRow = $( '<div>' ).addClass( 'gcb-level-progress' ).append(
+    track, $( '<span>' ).addClass( 'gcb-level-percent' ).text( percentageLabel )
+  );
+
+  const details = $( '<div>' ).addClass( 'gcb-level-details' );
+  if ( lastMatch ) {
+    const points = lastMatch.ratingDiff > 0 ? `+${lastMatch.ratingDiff}` : String( lastMatch.ratingDiff );
+    details.append( createDetail( 'Última', points, lastMatch.ratingDiff < 0 ? 'gcb-level-loss' : 'gcb-level-gain',
+      `https://${host}/lobby/partida/${encodeURIComponent( lastMatch.id )}`, null, 'clock' ) );
+  }
+  if ( progress ) {
+    const maxLabel = progress.nextLevel === null ? '∞' : progress.max;
+    details.append(
+      createDetail( 'Rating', progress.rating, 'gcb-level-rating', null, null, 'rating' ),
+      createDetail( '', `${progress.min} - ${maxLabel}`, 'gcb-level-range', null, null, 'target' )
+        .attr( { title: 'Faixa de rating', role: 'img', 'aria-label': `Faixa de rating: ${progress.min} a ${maxLabel}` } )
+    );
+  }
+
+  const info = $( '<div>' ).addClass( 'gcb-level-info' ).append(
+    $( '<div>' ).addClass( 'gcb-level-name' ).text( player?.nick || 'Jogador indisponível' ),
+    heading, progressRow, details
+  );
+  const kdrInfo = $( '<div>' ).addClass( 'gcb-level-kdr' ).attr( {
+    title: '[GC Booster]: KDR médio',
+    'aria-live': 'polite'
+  } ).append(
+    $( '<span>' ).addClass( 'gcb-level-kdr-label' ).text( 'KDR' ),
+    $( '<span>' ).addClass( 'gcb-level-kdr-value' ).text( formatKdr( kdr ) )
+  );
+  const header = $( '<div>' ).addClass( 'gcb-level-header' ).append(
+    $( '<img>' ).addClass( 'gcb-level-header-brand' ).attr( { src: assetUrl( 'icons/gc-booter.png' ), alt: 'GC Booster' } ),
+    $( '<button>' ).attr( { type: 'button', 'aria-label': 'Recolher barra de level', 'aria-expanded': 'true' } )
+      .addClass( 'gcb-level-toggle' ).append( $( '<span>' ).addClass( 'gcb-level-toggle-arrow' ) )
+  );
+  const body = $( '<div>' ).addClass( 'gcb-level-body' ).append( avatar, info, kdrInfo );
+  const toggleButton = header.find( '.gcb-level-toggle' );
+  const toggle = () => {
+    const collapsed = card.toggleClass( 'gcb-collapsed' ).hasClass( 'gcb-collapsed' );
+    toggleButton.attr( {
+      'aria-expanded': String( !collapsed ),
+      'aria-label': collapsed ? 'Expandir barra de level' : 'Recolher barra de level'
+    } );
+    // O conteúdo oculto não deve receber foco nem ser lido por leitores de tela.
+    for ( const element of [ header, info, kdrInfo ] ) { element.prop( 'inert', collapsed ); }
+    if ( collapsed ) {
+      avatar.attr( { role: 'button', tabindex: '0', 'aria-label': 'Expandir barra de level' } );
+    } else {
+      avatar.removeAttr( 'role tabindex aria-label' );
+    }
   };
-};
-
-const grabPlayerLastMatch = async matchUrl => {
-  const response = await fetch( matchUrl, {
-    headers
+  toggleButton.on( 'click', toggle );
+  avatar.on( 'click', () => { if ( card.hasClass( 'gcb-collapsed' ) ) { toggle(); } } );
+  avatar.on( 'keydown', event => {
+    if ( ( event.key === 'Enter' || event.key === ' ' ) && card.hasClass( 'gcb-collapsed' ) ) {
+      event.preventDefault();
+      toggle();
+    }
   } );
-  const data = await response.json();
-
-  const lastMatchIndex = data.lastMatches.length - 1;
-  const playerInfo = [];
-  playerInfo['name'] = data.playerInfo ? data.playerInfo.nick : undefined;
-  playerInfo['level'] = parseInt( data.playerInfo.level );
-  playerInfo['currentRating'] = data.playerInfo.rating;
-  playerInfo['matchId'] = data.lastMatches[lastMatchIndex].id;
-  playerInfo['rating_points'] = data.lastMatches[lastMatchIndex].ratingDiff.toString();
-  playerInfo['map_name'] = data.lastMatches[lastMatchIndex].map;
-  playerInfo['avatar'] = `https://static.gamersclub.com.br/players/avatar/${data.playerInfo.id}/${data.playerInfo.id}_full.jpg`;
-
-  return playerInfo;
-};
-
-const grabPlayerHistory = async matchUrl => {
-  const response = await fetch( matchUrl, {
-    headers
-  } );
-  const data = await response.json();
-
-  const playerHistory = [];
-  const stats = Array.isArray( data.stats ) ? data.stats : [];
-  const kdrStat = stats.find( stat => stat.stat === 'KDR' );
-
-  playerHistory['kdr'] = kdrStat ? kdrStat.value : undefined;
-
-  return playerHistory;
+  const collapsedBadge = $( '<span>' ).addClass( 'gcb-level-collapsed-badge' ).append(
+    $( '<span>' ).addClass( 'gcb-level-collapsed-kdr' ).text( formatKdr( kdr ) ),
+    $( '<span>' ).addClass( 'gcb-level-collapsed-sep' ).text( '|' ),
+    $( '<span>' ).text( percentageLabel )
+  );
+  return card.append( header, body, collapsedBadge );
 };
 
 export const adicionarBarraLevel = async () => {
-  const GC_URL = window.location.hostname;
-  const { isSubscriber, plID: playerId } = getUserInfo();
+  const host = window.location.hostname;
+  const { plID: playerId } = getUserInfo();
+  if ( !playerId || $( '#gcb-bar-level' ).length ) { return; }
 
-  if ( !playerId ) { return; }
-  const playerInfo = await grabPlayerLastMatch( `https://${GC_URL}/api/box/init/${playerId}` );
-  const playerHistory = await grabPlayerHistory( `https://${GC_URL}/api/player-card/${playerId}` );
+  // As duas respostas são independentes; uma falha não precisa esconder os dados da outra.
+  const [ initResult, cardResult ] = await Promise.allSettled( [
+    fetchJson( `https://${host}/api/box/init/${encodeURIComponent( playerId )}`, headers ),
+    fetchJson( `https://${host}/api/player-card/${encodeURIComponent( playerId )}`, { Accept: 'application/json' } )
+  ] );
+  if ( initResult.status === 'rejected' ) {
+    console.warn( '[GC Booster] Não foi possível consultar o progresso do jogador:', initResult.reason );
+  }
+  if ( cardResult.status === 'rejected' ) {
+    console.warn( '[GC Booster] Não foi possível consultar o KDR do jogador:', cardResult.reason );
+  }
 
-  const playerKdr = playerHistory['kdr'];
+  const initData = initResult.status === 'fulfilled' ? initResult.value : null;
+  const cardData = cardResult.status === 'fulfilled' ? cardResult.value : null;
+  const player = initData?.playerInfo;
+  const progress = getLevelProgress( player?.level, player?.rating, levelRatingXP );
+  const kdr = getKdr( cardData );
+  if ( initResult.status === 'fulfilled' && !progress ) {
+    console.warn( '[GC Booster] O nível ou rating do jogador está indisponível ou é inválido.' );
+  }
+  let card = $( '#gcb-bar-level' );
+  if ( !$( '#gcb-bar-level' ).length ) {
+    card = createPlayerLevelCard( {
+      player, progress, kdr, lastMatch: getLastMatch( initData?.lastMatches ), host
+    } );
+    $( 'body' ).prepend( card );
+  }
 
-  const playerLevel = playerInfo['level'];
-  const currentRating = playerInfo['currentRating'];
-  const ratingPoints = playerInfo['rating_points'];
-  const matchId = playerInfo['matchId'];
-  const namePlayer = playerInfo['name'];
-  const playerAvatar = playerInfo['avatar'];
-
-  const minPontos = xpRangeFromLevel( playerLevel ).minRating;
-  const maxPontos = xpRangeFromLevel( playerLevel ).maxRating;
-
-  const pontosCair = minPontos - currentRating;
-  const pontosSubir = maxPontos - currentRating;
-
-  const playerNextLevel = playerLevel + 1 > 21 ? '' : playerLevel + 1;
-
-  const colorTxt = ratingPoints.includes( '-' ) ? '#ef2f2f' : '#839800';
-  const qwertText = '\nClique aqui para ir para a partida!';
-
-  const fixedNum = ( ( ( currentRating - minPontos ) * 100 ) / ( maxPontos - minPontos ) ).toFixed( 2 ) + '%';
-  const subscriberStyle = isSubscriber ? 'subscriber' : 'nonSubscriber';
-
-  const containerDiv = $( '<div class="bar-level" id="gcb-bar-level">' )
-    .append( $( '<div class="bar-info-player">' )
-      .append( $( '<div class="bar-info-name">' ).text( namePlayer ) )
-      .append( $( '<img>' ).attr( 'src', playerAvatar ).addClass( 'bar-level-avatar' ) )
-    );
-  const currentLevelSpan = $( '<span>' )
-    .attr( 'title', `[GC Booster]: Skill Level ${playerLevel}` )
-    .attr( 'data-tip-text', `Skill Level ${playerLevel}` )
-    .css( { 'cursor': 'help', 'display': 'inline-block' } )
-    .append(
-      $( '<div>' )
-        .attr( 'class', `PlayerLevel PlayerLevel--${playerLevel} PlayerLevel--${subscriberStyle}` )
-        .css( { 'height': '22px', 'width': '22px' } )
-        .append(
-          $( '<div>' )
-            .attr( 'class', 'PlayerLevel__background' )
-            .append(
-              $( '<span>' )
-                .attr( 'class', 'PlayerLevel__text' )
-                .text( playerLevel )
-            )
-        )
-    );
-
-  const nextLevelSpan = $( '<span>' )
-    .attr( 'title', `[GC Booster]: Skill Level ${playerNextLevel}` )
-    .attr( 'data-tip-text', `Skill Level ${playerNextLevel}` )
-    .css( { 'cursor': 'help', 'display': 'inline-block' } )
-    .append(
-      $( '<div>' )
-        .attr( 'class', `PlayerLevel PlayerLevel--${playerNextLevel} PlayerLevel--${subscriberStyle}` )
-        .css( { 'height': '22px', 'width': '22px' } )
-        .append(
-          $( '<div>' )
-            .attr( 'class', 'PlayerLevel__background' )
-            .append(
-              $( '<span>' )
-                .attr( 'class', 'PlayerLevel__text' )
-                .text( playerNextLevel )
-            )
-        )
-    );
-
-  const progressBarDiv = $( '<div>' )
-    .css( { 'margin-right': '4px', 'margin-left': '4px', 'width': '120px' } )
-    .append(
-      $( '<div>' )
-        .attr( 'class', 'text-light' )
-        .css( { 'display': 'flex', 'justify-content': 'space-between', 'width': '100%' } )
-        .append(
-          $( '<div>' )
-            .attr( 'class', 'text-sm text-muted bold' )
-            .css( { 'align-self': 'flex-end' } )
-            .append( $( '<a>' )
-              .attr( 'href', matchId ? `//${GC_URL}/lobby/partida/${matchId}` : `//${GC_URL}/my-matches` )
-              .append( $( '<span>' )
-                .css( { 'color': colorTxt, 'cursor': 'pointer' } )
-                .text( ratingPoints.includes( '-' ) ? ratingPoints : '+' + ratingPoints )
-                .attr( 'title', (
-                  ratingPoints.includes( '-' ) ?
-                    '[GC Booster]: Pontos que você perdeu na última partida' :
-                    '[GC Booster]: Pontos que você ganhou na última partida' ) + qwertText )
-              )
-            )
-        )
-        .append( $( '<span class="kdr-level" title="[GC Booster]: KDR médio">' ).text( playerKdr ).css( {
-          'background': playerKdr <= 2 ? '' :
-            'linear-gradient(135deg, rgba(0,255,222,0.8) 0%, rgba(245,255,0,0.8) 30%, rgba(255,145,0,1) 60%, rgba(166,0,255,0.8) 100%)',
-          'background-color': playerKdr <= 2 ? levelColor[Math.round( playerKdr * 10 )] + 'cc' : 'initial'
-        } ) )
-        .append(
-          $( '<div>' )
-            .css( { 'display': 'flex', 'align-items': 'center', 'justify-content': 'flex-end' } )
-            .append( $( '<span>' )
-              .css( { 'cursor': 'help' } )
-              .attr( 'title', '[GC Booster]: Rating atual' )
-              .text( currentRating )
-            )
-            .append( $( '<i>' )
-              .attr( 'class', 'fas fa-chart-line' )
-              .css( { 'margin-left': '4px' } )
-            )
-        )
-    ).append(
-      $( '<div>' )
-        .append( $( '<div>' )
-          .css( { 'margin': '3px 0px', 'height': '3px', 'width': '100%', 'background': 'rgb(75, 78, 78)' } )
-          .append( $( '<div>' )
-            .css( {
-              'height': '100%',
-              'max-width': '100%',
-              'width': fixedNum,
-              'background': 'linear-gradient(to right, ' +
-              levelColor[playerLevel] + ', ' +
-              levelColor[playerNextLevel] || levelColor[playerLevel] + ')'
-            } )
-          )
-        )
-        .append( $( '<div>' )
-          .attr( 'class', 'text-sm text-muted' )
-          .css( { 'display': 'flex', 'justify-content': 'space-between' } )
-          .append( $( '<span>' )
-            .text( minPontos )
-          )
-          .append( $( '<span>' )
-            .append( $( '<span>' )
-              .css( { 'cursor': 'help', 'color': '#ef2f2f' } )
-              .attr( 'title', '[GC Booster]: Quantidade de pontos para cair de Level' )
-              .text( pontosCair )
-            )
-            .append( $( '<span>' )
-              .css( { 'cursor': 'help', 'color': '#839800' } )
-              .attr( 'title', '[GC Booster]: Quantidade de pontos para subir de Level' )
-              .text( '+' + pontosSubir )
-            )
-          )
-          .append( $( '<span>' )
-            .text( maxPontos > 2998 ? '∞' : maxPontos )
-          )
-        )
-    );
-
-  $( 'body' )
-    .prepend( containerDiv.append( currentLevelSpan ).append( progressBarDiv ).append( nextLevelSpan ) );
+  if ( kdr === null ) {
+    // O histórico fornece o KDR do mês, que não é necessariamente o KDR médio.
+    try {
+      const history = await fetchJson( `https://${host}/api/box/history/${encodeURIComponent( playerId )}`, headers );
+      const monthlyKdr = getMonthlyStats( history ).kdr;
+      if ( monthlyKdr === null ) {
+        console.warn( '[GC Booster] O KDR do jogador está indisponível no cartão e no histórico.' );
+      } else {
+        updateKdr( card, monthlyKdr, true );
+      }
+    } catch ( error ) {
+      console.warn( '[GC Booster] Não foi possível consultar o KDR no histórico:', error );
+    }
+  }
 };
