@@ -81,6 +81,7 @@
     {
       "resources": [
         "images/discord.svg",
+        "images/level-bar/*/*",
         "events-listener.js",
         "jquery-3.7.1.min.js"
       ],
