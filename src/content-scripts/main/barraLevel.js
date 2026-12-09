@@ -9,12 +9,49 @@ const fetchJson = async ( url, requestHeaders ) => {
   return response.json();
 };
 
-const createRing = percentage => {
+const assetUrl = path => chrome.runtime.getURL( `/images/level-bar/${path}` );
+
+// Usa o markup nativo da GC; as classes new-badge-level-N já trazem a estilização.
+const createLevelBadge = level => {
+  const value = Math.min( 21, Math.max( 0, Number( level ) || 0 ) );
+  return $( '<span>' ).addClass( `new-badge-level new-badge-level-${value}` )
+    .append( $( '<span>' ).addClass( 'badge-level-value' ).text( value ) );
+};
+
+// Cores principais das badges de level da GC (0 a 21).
+const levelColors = [
+  '#58597a', '#643284', '#5c2d84', '#532883', '#492381', '#402686', '#2d3a8a', '#2967b0', '#2967b0',
+  '#2a7bc2', '#2a8acc', '#3e9cb7', '#53a18b', '#68a761', '#7cac35', '#91b20a', '#bdb700', '#f0bc00',
+  '#f89a06', '#f46e12', '#ff0022', '#ff0022'
+];
+const maxLevelGradient = 'gcb-level-ring-max';
+
+const getLevelColor = level => levelColors[Math.min( 21, Math.max( 0, Number( level ) || 0 ) )];
+
+const createRing = ( percentage, level ) => {
   const svg = document.createElementNS( 'http://www.w3.org/2000/svg', 'svg' );
   svg.setAttribute( 'viewBox', '0 0 120 120' );
   svg.setAttribute( 'class', 'gcb-level-ring' );
   svg.setAttribute( 'aria-hidden', 'true' );
   const circumference = 2 * Math.PI * 56;
+
+  if ( Number( level ) >= 21 ) {
+    const defs = document.createElementNS( 'http://www.w3.org/2000/svg', 'defs' );
+    const gradient = document.createElementNS( 'http://www.w3.org/2000/svg', 'linearGradient' );
+    gradient.setAttribute( 'id', maxLevelGradient );
+    gradient.setAttribute( 'x1', '1' );
+    gradient.setAttribute( 'y1', '0' );
+    gradient.setAttribute( 'x2', '0' );
+    gradient.setAttribute( 'y2', '1' );
+    for ( const [ offset, color ] of [ [ 0, '#ff00c0' ], [ .266, '#ff0022' ], [ .628, '#fbb800' ], [ 1, '#009fe3' ] ] ) {
+      const stop = document.createElementNS( 'http://www.w3.org/2000/svg', 'stop' );
+      stop.setAttribute( 'offset', String( offset ) );
+      stop.setAttribute( 'stop-color', color );
+      gradient.appendChild( stop );
+    }
+    defs.appendChild( gradient );
+    svg.appendChild( defs );
+  }
 
   for ( const className of [ 'gcb-level-ring-track', 'gcb-level-ring-fill' ] ) {
     const circle = document.createElementNS( 'http://www.w3.org/2000/svg', 'circle' );
@@ -23,6 +60,7 @@ const createRing = percentage => {
     circle.setAttribute( 'r', '56' );
     circle.setAttribute( 'class', className );
     if ( className === 'gcb-level-ring-fill' ) {
+      if ( Number( level ) >= 21 ) { circle.style.stroke = `url(#${maxLevelGradient})`; }
       circle.style.strokeDasharray = String( circumference );
       circle.style.strokeDashoffset = String( circumference * ( 1 - ( ( percentage ?? 0 ) / 100 ) ) );
     }
@@ -31,23 +69,21 @@ const createRing = percentage => {
   return svg;
 };
 
-const createDetail = ( label, value, className = '', link = null, direction = null ) => {
+const createDetail = ( label, value, className = '', link = null, direction = null, icon = null ) => {
   const detail = $( link ? '<a>' : '<span>' ).addClass( `gcb-level-detail ${className}` );
   if ( link ) {
     detail.attr( { href: link, title: '[GC Booster]: Abrir última partida' } );
   }
   if ( direction ) {
     detail.attr( { title: `${label} de nível`, role: 'img', 'aria-label': `${label} de nível: ${value}` } );
-    const icon = document.createElementNS( 'http://www.w3.org/2000/svg', 'svg' );
-    icon.setAttribute( 'viewBox', '0 0 12 12' );
-    icon.setAttribute( 'class', 'gcb-level-detail-icon' );
-    icon.setAttribute( 'aria-hidden', 'true' );
-    const path = document.createElementNS( 'http://www.w3.org/2000/svg', 'path' );
-    path.setAttribute( 'd', direction === 'up' ? 'M6 10V2M2.5 5.5L6 2l3.5 3.5' : 'M6 2v8M2.5 6.5L6 10l3.5-3.5' );
-    icon.appendChild( path );
-    detail.append( icon );
-  } else if ( label ) {
-    detail.append( $( '<span>' ).addClass( 'gcb-level-detail-label' ).text( label ) );
+    detail.append( $( '<span>' ).addClass( `gcb-level-detail-icon gcb-icon-arrow-${direction}` ).attr( 'aria-hidden', 'true' ) );
+  } else {
+    if ( icon ) {
+      detail.append( $( '<span>' ).addClass( `gcb-level-detail-icon gcb-icon-${icon}` ).attr( 'aria-hidden', 'true' ) );
+    }
+    if ( label ) {
+      detail.append( $( '<span>' ).addClass( 'gcb-level-detail-label' ).text( label ) );
+    }
   }
   return detail.append( $( '<span>' ).addClass( 'gcb-level-detail-value' ).text( value ) );
 };
@@ -57,6 +93,7 @@ const updateKdr = ( card, kdr, monthly = false ) => {
   info.attr( 'title', monthly ? '[GC Booster]: KDR deste mês' : '[GC Booster]: KDR médio' );
   info.find( '.gcb-level-kdr-label' ).text( monthly ? 'KDR MÊS' : 'KDR' );
   info.find( '.gcb-level-kdr-value' ).text( kdr === null ? '—' : kdr.toFixed( 2 ) );
+  card.find( '.gcb-level-collapsed-kdr' ).text( kdr === null ? '—' : kdr.toFixed( 2 ) );
 };
 
 export const createPlayerLevelCard = ( { player, progress, kdr, lastMatch, host } ) => {
@@ -64,7 +101,13 @@ export const createPlayerLevelCard = ( { player, progress, kdr, lastMatch, host 
   const percentageLabel = percentage === null ? '—' : `${Math.round( percentage )}%`;
   const card = $( '<div>' ).attr( 'id', 'gcb-bar-level' ).addClass( 'gcb-level-card' )
     .attr( 'aria-label', 'Progresso do jogador' );
-  const avatar = $( '<div>' ).addClass( 'gcb-level-avatar' ).append( createRing( percentage ) );
+  card.css( '--gcb-level-color', progress ? getLevelColor( progress.level ) : '' );
+  card.css( '--gcb-kdr-bg', `url("${assetUrl( 'backgrounds/menu_bg_solo.png' )}")` );
+  card.css( '--gcb-level-bg', `url("${assetUrl( 'backgrounds/navy-topographic.svg' )}")` );
+  for ( const icon of [ 'arrow-up', 'arrow-down', 'chevron-right', 'rating', 'target', 'clock' ] ) {
+    card.css( `--gcb-icon-${icon}`, `url("${assetUrl( `icons/${icon}.svg` )}")` );
+  }
+  const avatar = $( '<div>' ).addClass( 'gcb-level-avatar' ).append( createRing( percentage, progress?.level ) );
   if ( player?.id ) {
     const avatarUrl = `https://static.gamersclub.com.br/players/avatar/${encodeURIComponent( player.id )}/` +
       `${encodeURIComponent( player.id )}_full.jpg`;
@@ -72,13 +115,19 @@ export const createPlayerLevelCard = ( { player, progress, kdr, lastMatch, host 
       .on( 'error', function () { $( this ).remove(); } ) );
   }
 
-  const levelText = progress ? `LV. ${progress.level}` : 'LV. —';
-  const nextLevelText = progress?.nextLevel ? `LV. ${progress.nextLevel}` : 'LV. MAX';
-  const levels = $( '<div>' ).addClass( 'gcb-level-levels' )
-    .append( $( '<span>' ).addClass( 'gcb-level-current' ).text( levelText ) );
   if ( progress ) {
-    levels.append( $( '<span>' ).addClass( 'gcb-level-chevron' ).attr( 'aria-hidden', 'true' ).text( '›' ),
-      $( '<span>' ).addClass( 'gcb-level-next' ).text( nextLevelText ) );
+    avatar.append( createLevelBadge( progress.level ).addClass( 'gcb-level-avatar-badge' ) );
+  }
+
+  const levels = $( '<div>' ).addClass( 'gcb-level-levels' );
+  if ( progress ) {
+    levels.append( createLevelBadge( progress.level ) );
+    if ( progress.nextLevel !== null ) {
+      levels.append( $( '<span>' ).addClass( 'gcb-level-chevron' ).attr( 'aria-hidden', 'true' ),
+        createLevelBadge( progress.nextLevel ).addClass( 'gcb-level-next' ) );
+    }
+  } else {
+    levels.append( $( '<span>' ).addClass( 'gcb-level-current' ).text( 'LV. —' ) );
   }
   const heading = $( '<div>' ).addClass( 'gcb-level-heading' ).append( levels );
   if ( progress ) {
@@ -106,13 +155,13 @@ export const createPlayerLevelCard = ( { player, progress, kdr, lastMatch, host 
   if ( lastMatch ) {
     const points = lastMatch.ratingDiff > 0 ? `+${lastMatch.ratingDiff}` : String( lastMatch.ratingDiff );
     details.append( createDetail( 'Última', points, lastMatch.ratingDiff < 0 ? 'gcb-level-loss' : 'gcb-level-gain',
-      `https://${host}/lobby/partida/${encodeURIComponent( lastMatch.id )}` ) );
+      `https://${host}/lobby/partida/${encodeURIComponent( lastMatch.id )}`, null, 'clock' ) );
   }
   if ( progress ) {
     const maxLabel = progress.nextLevel === null ? '∞' : progress.max;
     details.append(
-      createDetail( 'Rating', progress.rating ),
-      createDetail( '', `${progress.min} - ${maxLabel}`, 'gcb-level-range' )
+      createDetail( 'Rating', progress.rating, 'gcb-level-rating', null, null, 'rating' ),
+      createDetail( '', `${progress.min} - ${maxLabel}`, 'gcb-level-range', null, null, 'target' )
         .attr( { title: 'Faixa de rating', role: 'img', 'aria-label': `Faixa de rating: ${progress.min} a ${maxLabel}` } )
     );
   }
@@ -128,7 +177,27 @@ export const createPlayerLevelCard = ( { player, progress, kdr, lastMatch, host 
     $( '<span>' ).addClass( 'gcb-level-kdr-label' ).text( 'KDR' ),
     $( '<span>' ).addClass( 'gcb-level-kdr-value' ).text( kdr === null ? '—' : kdr.toFixed( 2 ) )
   );
-  return card.append( avatar, info, kdrInfo );
+  const header = $( '<div>' ).addClass( 'gcb-level-header' ).append(
+    $( '<img>' ).addClass( 'gcb-level-header-brand' ).attr( { src: assetUrl( 'icons/gc-booter.png' ), alt: 'GC Booster' } ),
+    $( '<button>' ).attr( { type: 'button', 'aria-label': 'Recolher barra de level', 'aria-expanded': 'true' } )
+      .addClass( 'gcb-level-toggle' ).append( $( '<span>' ).addClass( 'gcb-level-toggle-arrow' ) )
+  );
+  const toggle = () => {
+    const collapsed = card.toggleClass( 'gcb-collapsed' ).hasClass( 'gcb-collapsed' );
+    header.find( '.gcb-level-toggle' ).attr( {
+      'aria-expanded': String( !collapsed ),
+      'aria-label': collapsed ? 'Expandir barra de level' : 'Recolher barra de level'
+    } );
+  };
+  header.find( '.gcb-level-toggle' ).on( 'click', toggle );
+  avatar.on( 'click', () => { if ( card.hasClass( 'gcb-collapsed' ) ) { toggle(); } } );
+  const body = $( '<div>' ).addClass( 'gcb-level-body' ).append( avatar, info, kdrInfo );
+  const collapsedBadge = $( '<span>' ).addClass( 'gcb-level-collapsed-badge' ).append(
+    $( '<span>' ).addClass( 'gcb-level-collapsed-kdr' ).text( kdr === null ? '—' : kdr.toFixed( 2 ) ),
+    $( '<span>' ).addClass( 'gcb-level-collapsed-sep' ).text( '|' ),
+    $( '<span>' ).text( percentageLabel )
+  );
+  return card.append( header, body, collapsedBadge );
 };
 
 export const adicionarBarraLevel = async () => {
