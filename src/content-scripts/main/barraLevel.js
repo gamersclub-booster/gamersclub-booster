@@ -3,17 +3,27 @@ import { getUserInfo } from '../../lib/dom';
 import { getKdr, getLastMatch, getLevelProgress } from '../../lib/levelProgress.mjs';
 import { getMonthlyStats } from '../../lib/profileStats.mjs';
 
+const REQUEST_TIMEOUT_MS = 8000;
+
 const fetchJson = async ( url, requestHeaders ) => {
-  const response = await fetch( url, { headers: requestHeaders } );
+  const response = await fetch( url, { headers: requestHeaders, signal: AbortSignal.timeout( REQUEST_TIMEOUT_MS ) } );
   if ( !response.ok ) { throw new Error( `HTTP ${response.status}` ); }
   return response.json();
+};
+
+const clampLevel = level => Math.min( 21, Math.max( 0, Math.trunc( Number( level ) ) || 0 ) );
+const formatKdr = kdr => ( kdr === null ? '—' : kdr.toFixed( 2 ) );
+const svgElement = ( tag, attributes = {} ) => {
+  const element = document.createElementNS( 'http://www.w3.org/2000/svg', tag );
+  for ( const [ name, value ] of Object.entries( attributes ) ) { element.setAttribute( name, String( value ) ); }
+  return element;
 };
 
 const assetUrl = path => chrome.runtime.getURL( `/images/level-bar/${path}` );
 
 // Usa o markup nativo da GC; as classes new-badge-level-N já trazem a estilização.
 const createLevelBadge = level => {
-  const value = Math.min( 21, Math.max( 0, Number( level ) || 0 ) );
+  const value = clampLevel( level );
   return $( '<span>' ).addClass( `new-badge-level new-badge-level-${value}` )
     .append( $( '<span>' ).addClass( 'badge-level-value' ).text( value ) );
 };
@@ -26,41 +36,27 @@ const levelColors = [
 ];
 const maxLevelGradient = 'gcb-level-ring-max';
 
-const getLevelColor = level => levelColors[Math.min( 21, Math.max( 0, Number( level ) || 0 ) )];
+const getLevelColor = level => levelColors[clampLevel( level )];
 
 const createRing = ( percentage, level ) => {
-  const svg = document.createElementNS( 'http://www.w3.org/2000/svg', 'svg' );
-  svg.setAttribute( 'viewBox', '0 0 120 120' );
-  svg.setAttribute( 'class', 'gcb-level-ring' );
-  svg.setAttribute( 'aria-hidden', 'true' );
+  const svg = svgElement( 'svg', { viewBox: '0 0 120 120', class: 'gcb-level-ring', 'aria-hidden': 'true' } );
   const circumference = 2 * Math.PI * 56;
+  const isMaxLevel = Number( level ) >= 21;
 
-  if ( Number( level ) >= 21 ) {
-    const defs = document.createElementNS( 'http://www.w3.org/2000/svg', 'defs' );
-    const gradient = document.createElementNS( 'http://www.w3.org/2000/svg', 'linearGradient' );
-    gradient.setAttribute( 'id', maxLevelGradient );
-    gradient.setAttribute( 'x1', '1' );
-    gradient.setAttribute( 'y1', '0' );
-    gradient.setAttribute( 'x2', '0' );
-    gradient.setAttribute( 'y2', '1' );
+  if ( isMaxLevel ) {
+    const gradient = svgElement( 'linearGradient', { id: maxLevelGradient, x1: 1, y1: 0, x2: 0, y2: 1 } );
     for ( const [ offset, color ] of [ [ 0, '#ff00c0' ], [ .266, '#ff0022' ], [ .628, '#fbb800' ], [ 1, '#009fe3' ] ] ) {
-      const stop = document.createElementNS( 'http://www.w3.org/2000/svg', 'stop' );
-      stop.setAttribute( 'offset', String( offset ) );
-      stop.setAttribute( 'stop-color', color );
-      gradient.appendChild( stop );
+      gradient.appendChild( svgElement( 'stop', { offset, 'stop-color': color } ) );
     }
+    const defs = svgElement( 'defs' );
     defs.appendChild( gradient );
     svg.appendChild( defs );
   }
 
   for ( const className of [ 'gcb-level-ring-track', 'gcb-level-ring-fill' ] ) {
-    const circle = document.createElementNS( 'http://www.w3.org/2000/svg', 'circle' );
-    circle.setAttribute( 'cx', '60' );
-    circle.setAttribute( 'cy', '60' );
-    circle.setAttribute( 'r', '56' );
-    circle.setAttribute( 'class', className );
+    const circle = svgElement( 'circle', { cx: 60, cy: 60, r: 56, class: className } );
     if ( className === 'gcb-level-ring-fill' ) {
-      if ( Number( level ) >= 21 ) { circle.style.stroke = `url(#${maxLevelGradient})`; }
+      if ( isMaxLevel ) { circle.style.stroke = `url(#${maxLevelGradient})`; }
       circle.style.strokeDasharray = String( circumference );
       circle.style.strokeDashoffset = String( circumference * ( 1 - ( ( percentage ?? 0 ) / 100 ) ) );
     }
@@ -92,8 +88,8 @@ const updateKdr = ( card, kdr, monthly = false ) => {
   const info = card.find( '.gcb-level-kdr' );
   info.attr( 'title', monthly ? '[GC Booster]: KDR deste mês' : '[GC Booster]: KDR médio' );
   info.find( '.gcb-level-kdr-label' ).text( monthly ? 'KDR MÊS' : 'KDR' );
-  info.find( '.gcb-level-kdr-value' ).text( kdr === null ? '—' : kdr.toFixed( 2 ) );
-  card.find( '.gcb-level-collapsed-kdr' ).text( kdr === null ? '—' : kdr.toFixed( 2 ) );
+  info.find( '.gcb-level-kdr-value' ).text( formatKdr( kdr ) );
+  card.find( '.gcb-level-collapsed-kdr' ).text( formatKdr( kdr ) );
 };
 
 export const createPlayerLevelCard = ( { player, progress, kdr, lastMatch, host } ) => {
@@ -175,25 +171,39 @@ export const createPlayerLevelCard = ( { player, progress, kdr, lastMatch, host 
     'aria-live': 'polite'
   } ).append(
     $( '<span>' ).addClass( 'gcb-level-kdr-label' ).text( 'KDR' ),
-    $( '<span>' ).addClass( 'gcb-level-kdr-value' ).text( kdr === null ? '—' : kdr.toFixed( 2 ) )
+    $( '<span>' ).addClass( 'gcb-level-kdr-value' ).text( formatKdr( kdr ) )
   );
   const header = $( '<div>' ).addClass( 'gcb-level-header' ).append(
     $( '<img>' ).addClass( 'gcb-level-header-brand' ).attr( { src: assetUrl( 'icons/gc-booter.png' ), alt: 'GC Booster' } ),
     $( '<button>' ).attr( { type: 'button', 'aria-label': 'Recolher barra de level', 'aria-expanded': 'true' } )
       .addClass( 'gcb-level-toggle' ).append( $( '<span>' ).addClass( 'gcb-level-toggle-arrow' ) )
   );
+  const body = $( '<div>' ).addClass( 'gcb-level-body' ).append( avatar, info, kdrInfo );
+  const toggleButton = header.find( '.gcb-level-toggle' );
   const toggle = () => {
     const collapsed = card.toggleClass( 'gcb-collapsed' ).hasClass( 'gcb-collapsed' );
-    header.find( '.gcb-level-toggle' ).attr( {
+    toggleButton.attr( {
       'aria-expanded': String( !collapsed ),
       'aria-label': collapsed ? 'Expandir barra de level' : 'Recolher barra de level'
     } );
+    // O conteúdo oculto não deve receber foco nem ser lido por leitores de tela.
+    for ( const element of [ header, info, kdrInfo ] ) { element.prop( 'inert', collapsed ); }
+    if ( collapsed ) {
+      avatar.attr( { role: 'button', tabindex: '0', 'aria-label': 'Expandir barra de level' } );
+    } else {
+      avatar.removeAttr( 'role tabindex aria-label' );
+    }
   };
-  header.find( '.gcb-level-toggle' ).on( 'click', toggle );
+  toggleButton.on( 'click', toggle );
   avatar.on( 'click', () => { if ( card.hasClass( 'gcb-collapsed' ) ) { toggle(); } } );
-  const body = $( '<div>' ).addClass( 'gcb-level-body' ).append( avatar, info, kdrInfo );
+  avatar.on( 'keydown', event => {
+    if ( ( event.key === 'Enter' || event.key === ' ' ) && card.hasClass( 'gcb-collapsed' ) ) {
+      event.preventDefault();
+      toggle();
+    }
+  } );
   const collapsedBadge = $( '<span>' ).addClass( 'gcb-level-collapsed-badge' ).append(
-    $( '<span>' ).addClass( 'gcb-level-collapsed-kdr' ).text( kdr === null ? '—' : kdr.toFixed( 2 ) ),
+    $( '<span>' ).addClass( 'gcb-level-collapsed-kdr' ).text( formatKdr( kdr ) ),
     $( '<span>' ).addClass( 'gcb-level-collapsed-sep' ).text( '|' ),
     $( '<span>' ).text( percentageLabel )
   );
