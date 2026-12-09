@@ -2,9 +2,11 @@
   "manifest_version": 3,
   "name": "GamersClub Booster",
   "description": "Extensão para o Google Chrome que adiciona algumas melhorias na plataforma da GamersClub.",
-  "version": "2.98.0",
+  "version": "2.99.0",
   "icons": {
-    "48": "images/icon_128.png",
+    "16": "images/icon_16.png",
+    "32": "images/icon_32.png",
+    "48": "images/icon_48.png",
     "128": "images/icon_128.png"
   },
   "host_permissions": [
@@ -93,6 +95,8 @@
   },
   "action": {
     "default_icon": {
+      "16": "images/icon_16.png",
+      "32": "images/icon_32.png",
       "48": "images/icon_48.png",
       "128": "images/icon_128.png"
     },
