@@ -56,7 +56,6 @@ export const features = [
   'autoDarkMode',
   'autoCompactMode',
   'autoHideFilter',
-  'autoInfoPlayer',
   'autoConcordarTermosRanked',
   'mostrarLevelProgress',
   'warmupTimer',

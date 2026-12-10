@@ -96,6 +96,9 @@ function limparComplete( complete, mapa ) {
 }
 
 function limparOpcoesInvalidas() {
+  // Remove a preferência de uma opção antiga que não tem implementação ativa.
+  chrome.storage.sync.remove( 'autoInfoPlayer' );
+
   const mapasInvalidos = [
     11, // cbble_classic
     13, // tuscan
