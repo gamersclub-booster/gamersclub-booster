@@ -5,6 +5,8 @@ import { fetchPlayerProfileHtml } from '../../lib/profileFetcher';
 const SELETOR_DATA_CRIACAO = '.gc-list-title';
 const DOIS_DIAS = ( 2 * 24 * 60 * 60 * 1000 );
 const CINCO_MINUTOS = ( 5 * 60 * 1000 );
+const hasRecentCreationDateCheck = info => info?.dataCriacao !== '-' ||
+  ( info?.dataCriacaoCheckedAt && Date.now() - info.dataCriacaoCheckedAt < CINCO_MINUTOS );
 
 const memoryPlayerInfoCache = new Map();
 
@@ -37,6 +39,34 @@ const DEFAULT_PLAYER_INFO = {
   porcentagemVitoria: '0.00',
   anotacao: 'Nenhuma',
   kdr: null
+};
+
+// Os endpoints da GC já não incluem necessariamente o rótulo "Registrado em"
+// no HTML. Procura apenas campos que representem criação/registro da conta.
+const extractAccountCreationDate = value => {
+  const dateKeys = /^(?:account)?(?:created|creation|registered|registration)(?:at|date|on)?$|^(?:account|user)(?:created|registered)(?:at|date)?$/i;
+  if ( typeof value === 'string' ) {
+    try { return extractAccountCreationDate( JSON.parse( value ) ); } catch ( _e ) { /* HTML/JS, not standalone JSON */ }
+    const match =
+      value.match( /["']((?:account_?|user_?)?(?:created|creation|registered|registration)(?:_?at|_?date|_?on)?)["']\s*:\s*["']([^"']+)["']/i );
+    if ( match && dateKeys.test( match[1].replace( /[_-]/g, '' ) ) ) { return match[2]; }
+    return '-';
+  }
+  const queue = [ value ];
+  const visited = new Set();
+  while ( queue.length ) {
+    const current = queue.shift();
+    if ( !current || typeof current !== 'object' || visited.has( current ) ) { continue; }
+    visited.add( current );
+    for ( const [ key, item ] of Object.entries( current ) ) {
+      if ( dateKeys.test( key.replace( /[_-]/g, '' ) ) && ( typeof item === 'string' || typeof item === 'number' ) ) {
+        const candidate = String( item ).trim();
+        if ( candidate && candidate !== '-' ) { return candidate; }
+      }
+      if ( item && typeof item === 'object' ) { queue.push( item ); }
+    }
+  }
+  return '-';
 };
 
 const fetchPlayerCardApiFallback = async id => {
@@ -72,7 +102,7 @@ export async function getPlayerInfo( id ) {
   // Dados marcados como parciais são ignorados para forçar nova busca quando o TTL curto vencer
   if ( memoryPlayerInfoCache.has( idStr ) ) {
     const cachedMem = memoryPlayerInfoCache.get( idStr );
-    if ( cachedMem.ttl > Date.now() && !cachedMem.isPartialData ) {
+    if ( cachedMem.ttl > Date.now() && !cachedMem.isPartialData && hasRecentCreationDateCheck( cachedMem ) ) {
       return cachedMem;
     }
   }
@@ -93,7 +123,7 @@ export async function getPlayerInfo( id ) {
   // só retorna se o TTL curto ainda não venceu — caso contrário, tenta re-buscar
   const isPartialCached = cachedStorage?.isPartialData === true;
 
-  if ( hasValidData && cachedStorage.ttl > Date.now() && !isPartialCached ) {
+  if ( hasValidData && cachedStorage.ttl > Date.now() && !isPartialCached && hasRecentCreationDateCheck( cachedStorage ) ) {
     memoryPlayerInfoCache.set( idStr, cachedStorage );
     return cachedStorage;
   }
@@ -129,6 +159,12 @@ export async function getPlayerInfo( id ) {
             if ( next && next.length > 2 ) { dataCriacao = next; }
           }
         } );
+      }
+
+      // Alguns perfis atuais expõem os metadados como JSON embutido, sem label.
+      if ( !dataCriacao || dataCriacao === '-' ) {
+        const structuredDate = extractAccountCreationDate( html );
+        if ( structuredDate !== '-' ) { dataCriacao = structuredDate; }
       }
 
       // Tentativa 3: regex no HTML bruto
@@ -290,12 +326,14 @@ export async function getPlayerInfo( id ) {
 
   const response = {
     dataCriacao: dataCriacao || '-',
+    dataCriacaoCheckedAt: Date.now(),
     totalPartidas: totalPartidas || 0,
     porcentagemVitoria: porcentagemVitoria || '0.00',
     anotacao: anotacao || 'Nenhuma',
     kdr: kdr || null,
     isPartialData: !hasRealData,
-    ttl: hasRealData ? Date.now() + DOIS_DIAS : Date.now() + CINCO_MINUTOS
+    // Estatísticas sem data de cadastro não devem perpetuar o T vazio no cache.
+    ttl: dataCriacao !== '-' ? Date.now() + DOIS_DIAS : Date.now() + CINCO_MINUTOS
   };
 
   if ( hasRealData ) {
