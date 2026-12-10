@@ -248,15 +248,26 @@ export const createModal = lobbyId => {
 };
 
 export const calcAge = ageDate => {
-  if ( !ageDate || typeof ageDate !== 'string' ) { return '-'; }
-  const parts = ageDate.split( /[/: ]/ ).map( v => parseInt( v, 10 ) );
-  if ( parts.length < 3 || isNaN( parts[0] ) ) { return '-'; }
-
-  const [ dia, mes, ano ] = parts;
-  const dataFormated = new Date( ano, mes - 1, dia );
+  if ( !ageDate || ( typeof ageDate !== 'string' && typeof ageDate !== 'number' ) ) { return '-'; }
+  let dataFormated;
+  const raw = String( ageDate ).trim();
+  // O perfil atual inclui horário depois da data (ex.: 26/06/2015 17:34).
+  const brDate = raw.match( /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})(?:\s|$)/ );
+  if ( brDate ) {
+    let year = Number( brDate[3] );
+    if ( year < 100 ) { year += year < 50 ? 2000 : 1900; }
+    dataFormated = new Date( year, Number( brDate[2] ) - 1, Number( brDate[1] ) );
+    if ( dataFormated.getFullYear() !== year || dataFormated.getMonth() !== Number( brDate[2] ) - 1 ||
+      dataFormated.getDate() !== Number( brDate[1] ) ) { return '-'; }
+  } else {
+    const numeric = /^\d{10,13}$/.test( raw ) ? Number( raw ) : null;
+    dataFormated = numeric ? new Date( raw.length === 10 ? numeric * 1000 : numeric ) : new Date( raw );
+  }
+  if ( Number.isNaN( dataFormated.getTime() ) ) { return '-'; }
   const dateNow = new Date();
 
   const diff = Math.floor( dateNow.getTime() - dataFormated.getTime() );
+  if ( diff < 0 ) { return '-'; }
   const day = 1000 * 60 * 60 * 24;
 
   const days = Math.floor( diff / day );
@@ -411,12 +422,24 @@ export const scanAndInjectLupa = () => {
 
   const $candidates = $( roomSelectors );
 
+  // Alguns cartões promocionais compartilham classes de LobbyCard/RoomCard, mas
+  // não representam uma sala e não têm jogadores para exibir. Evita anexar a lupa
+  // a esses wrappers sem identificador de sala ou jogadores reconhecíveis.
+  const candidatesWithRoomData = $candidates.filter( ( _, el ) => {
+    const $element = $( el );
+    const id = $element.attr( 'id' ) || '';
+    const hasRoomId = /^(?:roomCardWrapper-|room-card-|lobby-card-)/i.test( id ) ||
+      Boolean( $element.attr( 'data-id' ) || $element.attr( 'data-room-id' ) );
+    return hasRoomId || getPlayersIds( $element ).length > 0;
+  } );
+
   // Alguns dos seletores acima podem casar tanto o wrapper externo da sala quanto um
   // elemento interno dela (ex: roomCardWrapper-X e room-card-X). Para evitar injetar
   // a lupa duas vezes na mesma sala (uma sobrepondo a outra), mantemos apenas os
   // elementos que não estão aninhados dentro de outro candidato já casado.
-  const elements = $candidates.filter( ( _, el ) =>
-    !$candidates.toArray().some( other => other !== el && $.contains( other, el ) ) );
+  const validCandidates = candidatesWithRoomData.toArray();
+  const elements = candidatesWithRoomData.filter( ( _, el ) =>
+    !validCandidates.some( other => other !== el && $.contains( other, el ) ) );
 
   elements.each( ( _, element ) => {
     const $element = $( element );
