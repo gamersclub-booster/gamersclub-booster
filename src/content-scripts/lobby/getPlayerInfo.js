@@ -44,12 +44,19 @@ const DEFAULT_PLAYER_INFO = {
 // Os endpoints da GC já não incluem necessariamente o rótulo "Registrado em"
 // no HTML. Procura apenas campos que representem criação/registro da conta.
 const extractAccountCreationDate = value => {
-  const dateKeys = /^(?:account)?(?:created|creation|registered|registration)(?:at|date|on)?$|^(?:account|user)(?:created|registered)(?:at|date)?$/i;
+  const englishDateKeys = '(?:account|user)?(?:created|creation|registered|registration)(?:at|date|on)?';
+  const portugueseDateKeys = [
+    '(?:data)?(?:de)?(?:criacao|criado|criada|cadastro|',
+    'cadastrado|cadastrada|registro|registrado|registrada)(?:em|at|date|on)?'
+  ].join( '' );
+  const dateKeys = new RegExp( `^(?:${englishDateKeys}|${portugueseDateKeys})$`, 'i' );
   if ( typeof value === 'string' ) {
     try { return extractAccountCreationDate( JSON.parse( value ) ); } catch ( _e ) { /* HTML/JS, not standalone JSON */ }
-    const match =
-      value.match( /["']((?:account_?|user_?)?(?:created|creation|registered|registration)(?:_?at|_?date|_?on)?)["']\s*:\s*["']([^"']+)["']/i );
-    if ( match && dateKeys.test( match[1].replace( /[_-]/g, '' ) ) ) { return match[2]; }
+    const fieldPattern = /["']([a-z_-]+)["']\s*:\s*(?:["']([^"']+)["']|(\d{10,13}))/gi;
+    let match;
+    while ( ( match = fieldPattern.exec( value ) ) ) {
+      if ( dateKeys.test( match[1].replace( /[_-]/g, '' ) ) ) { return match[2] || match[3]; }
+    }
     return '-';
   }
   const queue = [ value ];
