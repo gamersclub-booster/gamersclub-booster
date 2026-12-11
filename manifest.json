@@ -69,14 +69,6 @@
       ],
       "js": ["content-scripts/profile.js"],
       "run_at": "document_end"
-    },
-    {
-      "matches": [
-        "*://*.gamersclub.com.br/missoes*",
-        "*://cs.gamersclub.gg/missoes*"
-      ],
-      "js": ["content-scripts/missions.js"],
-      "run_at": "document_end"
     }
   ],
   "web_accessible_resources": [

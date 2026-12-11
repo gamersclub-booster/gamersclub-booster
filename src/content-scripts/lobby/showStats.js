@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { GC_URL, headers } from '../../lib/constants';
 import { getUserInfo } from '../../lib/dom';
+import { waitForElement } from '../../utils';
 
 const { plID: PLAYER_ID } = getUserInfo();
 const PAGE_SIZE = 20;
@@ -254,6 +255,10 @@ function injectHTML() {
   margin-top: 0.4rem;
 }
 `;
+  const insertionPoint = document.querySelector( '.Lobby__ListContainer' ) ||
+    document.querySelector( '.LobbyHeader' );
+  if ( !insertionPoint || document.getElementById( 'gcStatsContainer' ) ) { return false; }
+
   document.head.appendChild( style );
 
   const container = document.createElement( 'div' );
@@ -279,11 +284,8 @@ function injectHTML() {
     </div>
   `;
 
-  const lobbyHeader = document.querySelector( '.LobbyHeader' );
-  if ( lobbyHeader ) {
-    lobbyHeader.parentNode.insertBefore( container, lobbyHeader );
-  }
-
+  insertionPoint.parentNode.insertBefore( container, insertionPoint );
+  return true;
 }
 
 function renderStats( stats ) {
@@ -397,9 +399,11 @@ async function loadStatsForPeriod( monthsCount ) {
 
 export const showStats = () => {
 
-  chrome.storage.sync.get( [ 'showStats' ], function ( result ) {
+  chrome.storage.sync.get( [ 'showStats' ], async function ( result ) {
     if ( result.showStats ) {
-      injectHTML();
+      if ( !location.pathname.startsWith( '/lobby' ) ) { return; }
+      await waitForElement( '.Lobby__ListContainer, .LobbyHeader' );
+      if ( !injectHTML() ) { return; }
       const header = document.getElementById( 'gcStatsHeader' );
       if ( header ) {
         header.addEventListener( 'click', () => {

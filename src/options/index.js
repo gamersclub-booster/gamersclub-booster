@@ -96,6 +96,14 @@ function limparComplete( complete, mapa ) {
 }
 
 function limparOpcoesInvalidas() {
+  // Remove preferências de opções que foram removidas.
+  chrome.storage.sync.remove( [
+    'autoInfoPlayer',
+    'autoHideFilter',
+    'autoFixarMenuLobby',
+    'ocultarSugestaoDeLobbies'
+  ] );
+
   const mapasInvalidos = [
     11, // cbble_classic
     13, // tuscan

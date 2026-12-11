@@ -727,33 +727,6 @@
   box-shadow: 0 0 10px var(--color-transparent-orange) !important;
 }
 
-.with-fixed-menu div#sidebar-desafios-salas.hasOpenLobbyRoom {
-  width: 300px !important;
-  margin: 0 auto !important;
-  max-height: 100% !important;
-}
-
-.hasOpenLobbyRoom div#challengeList.with-fixed-menu {
-  position: fixed;
-  z-index: 101;
-  background: var(--color-black);
-  padding: 8px;
-  right: 2px;
-  top: initial !important;
-  height: calc(100% - 240px);
-  bottom: 0 !important;
-  border: 1px solid var(--color-orange);
-  box-shadow: 0 0 10px var(--color-transparent-orange);
-}
-
-.hasOpenLobbyRoom div#challengeList.with-fixed-menu sidebar {
-  position: relative !important;
-  top: initial !important;
-  right: initial !important;
-  bottom: initial !important;
-  height: 100% !important;
-}
-
 .gcbooster_lupa {
   z-index: 1;
   bottom: 2px;
@@ -1069,7 +1042,6 @@
   margin-bottom: 8px !important;
 }
 
-.ocultar-sugestao-de-lobbies .LobbyListBottom+[class^="sc-"][style*="position: sticky; bottom: 64px"],
 .ocultar-notificacao-complete .LobbyComplete,
 .ocultar-chat .ChatPreview {
   display: none !important;
@@ -1449,36 +1421,6 @@
 
 .gboost-info-player .FriendsBrackets--dashed .FriendsBrackets__line .areFriends {
   background: repeating-linear-gradient(90deg, #f0b400, #f0b400 .0625rem, #0000 .375rem, #0000 0) !important;
-}
-
-/* Mostrar filtros */
-.gcboost-show-filter {
-  background-color: transparent;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 6px 45px;
-  margin: 2px auto;
-}
-
-.gcboost-arrow-down {
-  width: 0;
-  height: 0;
-  border-left: 5px solid transparent;
-  border-right: 5px solid transparent;
-  border-bottom: 5px solid var(--color-orange);
-  border-top: none;
-  margin-left: -5px;
-}
-
-.gcboost-hide-filter .gcboost-arrow-down {
-  border-top: 5px solid var(--color-orange);
-  border-bottom: none;
-}
-
-.gcboost-hide-filter .MyRoomFilters .MyRoomFilters__section {
-  display: none !important;
 }
 
 /* Spinner Animation */
