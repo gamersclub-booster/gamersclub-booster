@@ -1,6 +1,5 @@
 import { autoAceitarReady, autoAceitarReadySetInterval, resetAutoAceitarReadyState } from './autoAceitarReady';
 import { autoConcordarTermosRanked } from './autoConcordarTermosRanked';
-import { autoFixarMenuLobby } from './autoFixarMenuLobby';
 import { adicionarBotaoAutoComplete } from './botaoAutoComplete';
 import { lobbyLink } from './lobbyLink';
 import { autoCopyLobbyLink, resetLobbyLinkState } from './autoCopyLobbyLink';
@@ -10,9 +9,8 @@ import { iniciarLupa } from './infoLobby';
 
 import { autoKickNegativados } from './autoKickNegativados';
 import { autoMostrarIp } from './autoMostrarIp';
-import { chatFixoDireita, ocultarChat, ocultarFiltrosSala } from './chat';
+import { chatFixoDireita, ocultarChat } from './chat';
 import { ocultarNotificacaoComplete } from './ocultarNotificacaoComplete';
-import { ocultarSugestaoDeLobbies } from './ocultarSugestaoDeLobbies';
 import { showStats } from './showStats';
 import { lobbyMapSuggestions } from './lobbyMapSuggestions';
 import { showPlayerSoloStats } from './showPlayerSoloStats';
@@ -31,15 +29,11 @@ const initLobby = async () => {
   criarObserver( '.lobby,.ranking', autoAceitarReady );
   criarObserver( '.lobby,.ranking', autoConcordarTermosRanked );
 
-  criarObserver( '#lobbyContent', autoFixarMenuLobby );
   criarObserver( '.lobby', lobbyLink );
   criarObserver( '.lobby', autoCopyLobbyLink );
 
   iniciarLupa();
   criarObserver( '#GamersClubCSApp-globals-globalToaster', tocarSomSeVoceForExpulsoDaLobby );
-
-  // Esconde a sugestão de lobbies para entrar
-  ocultarSugestaoDeLobbies();
 
   //  Oculta as notificações de complete
   ocultarNotificacaoComplete();
@@ -60,7 +54,6 @@ const initLobby = async () => {
   ocultarChat();
   // Feature que fixa o chat na direita
   chatFixoDireita();
-  ocultarFiltrosSala();
   // Feature para auto remover negativados
   autoKickNegativados();
   // Feature para exibir as estatísticas do jogador
