@@ -41,11 +41,12 @@ function iniciarPaginaOpcoes() {
   adicionaVersao();
   marcarCheckboxes();
   iniciarOpcaoDelayReady();
-  marcarPreVetos();
+  // Opções estão inertes até a criação forçada de lobby ser revisada.
+  // marcarPreVetos();
   marcarCompleteMapas();
   adicionarListenersFeatures();
   adicionarListenersPaginas();
-  adicionarListenerPreVetos();
+  // adicionarListenerPreVetos();
   adicionarListenerCompleteMapas();
   popularAudioOptions();
   popularServerWebHookOptions();
@@ -56,8 +57,8 @@ function iniciarPaginaOpcoes() {
   loadWebhook();
   adicionarListenerTraducao();
   listenerButtonBackup();
-  listenerJogarCom();
-  marcarJogarCom();
+  // listenerJogarCom();
+  // marcarJogarCom();
   popularComplete();
 }
 
