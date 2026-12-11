@@ -180,18 +180,18 @@ function adicionaVersao() {
   } );
 }
 
-function marcarPreVetos() {
-  chrome.storage.sync.get( [ 'preVetos' ], response => {
-    if ( !response.preVetos ) { return false; }
-    for ( let i = 0; i < response.preVetos.length; i++ ) {
-      const codigo = response.preVetos[i];
-      const mapaNome = preVetosMapas.filter( e => {
-        return e.codigo === codigo;
-      } )[0].mapa;
-      document.getElementById( 'preVeto' + mapaNome ).checked = true;
-    }
-  } );
-}
+// function marcarPreVetos() {
+//   chrome.storage.sync.get( [ 'preVetos' ], response => {
+//     if ( !response.preVetos ) { return false; }
+//     for ( let i = 0; i < response.preVetos.length; i++ ) {
+//       const codigo = response.preVetos[i];
+//       const mapaNome = preVetosMapas.filter( e => {
+//         return e.codigo === codigo;
+//       } )[0].mapa;
+//       document.getElementById( 'preVeto' + mapaNome ).checked = true;
+//     }
+//   } );
+// }
 
 function marcarCompleteMapas() {
   chrome.storage.sync.get( [ 'complete' ], response => {
@@ -215,45 +215,45 @@ function marcarCheckboxes() {
   } );
 }
 
-function adicionarListenerPreVetos() {
-  for ( const mapa of preVetosMapas ) {
-    const idSelector = 'preVeto' + mapa.mapa;
+// function adicionarListenerPreVetos() {
+//   for ( const mapa of preVetosMapas ) {
+//     const idSelector = 'preVeto' + mapa.mapa;
 
-    document.getElementById( idSelector ).addEventListener( 'change', function () {
-      const codigo = document.getElementById( idSelector ).getAttribute( 'codigo' );
-      chrome.storage.sync.get( [ 'preVetos' ], res => {
-        const preVetos = res.preVetos;
-        if ( this.checked ) {
-          //adicionar
-          if ( preVetos === undefined ) {
-            //Primeira vez add um pre veto
-            chrome.storage.sync.set( { preVetos: [ Number( codigo ) ] } );
-          } else if ( preVetos.length > 2 ) {
-            //Ja possui 3 pre vetos
-            document.getElementById( 'prevetoTitle' ).innerText = 'Erro! Máximo 3 mapas';
-            setTimeout( function () {
-              document.getElementById( 'prevetoTitle' ).innerText = 'Pré Vetos (3 escolhas)';
-            }, 2 * 1000 );
-            document.getElementById( idSelector ).checked = false;
-            return false;
-          } else if ( preVetos.length <= 2 ) {
-            //Menor ou igual a 2 vetos = adicionar
-            chrome.storage.sync.get( [ 'preVetos' ], res => {
-              const preVetosAntes = res.preVetos;
-              preVetosAntes.push( Number( codigo ) );
-              chrome.storage.sync.set( { preVetos: preVetosAntes } );
-            } );
-          }
-        } else {
-          //desmarquei
-          const preVetosAntes = preVetos;
-          const preVetosDepois = arrayRemove( preVetosAntes, Number( codigo ) );
-          chrome.storage.sync.set( { preVetos: preVetosDepois } );
-        }
-      } );
-    } );
-  }
-}
+//     document.getElementById( idSelector ).addEventListener( 'change', function () {
+//       const codigo = document.getElementById( idSelector ).getAttribute( 'codigo' );
+//       chrome.storage.sync.get( [ 'preVetos' ], res => {
+//         const preVetos = res.preVetos;
+//         if ( this.checked ) {
+//           //adicionar
+//           if ( preVetos === undefined ) {
+//             //Primeira vez add um pre veto
+//             chrome.storage.sync.set( { preVetos: [ Number( codigo ) ] } );
+//           } else if ( preVetos.length > 2 ) {
+//             //Ja possui 3 pre vetos
+//             document.getElementById( 'prevetoTitle' ).innerText = 'Erro! Máximo 3 mapas';
+//             setTimeout( function () {
+//               document.getElementById( 'prevetoTitle' ).innerText = 'Pré Vetos (3 escolhas)';
+//             }, 2 * 1000 );
+//             document.getElementById( idSelector ).checked = false;
+//             return false;
+//           } else if ( preVetos.length <= 2 ) {
+//             //Menor ou igual a 2 vetos = adicionar
+//             chrome.storage.sync.get( [ 'preVetos' ], res => {
+//               const preVetosAntes = res.preVetos;
+//               preVetosAntes.push( Number( codigo ) );
+//               chrome.storage.sync.set( { preVetos: preVetosAntes } );
+//             } );
+//           }
+//         } else {
+//           //desmarquei
+//           const preVetosAntes = preVetos;
+//           const preVetosDepois = arrayRemove( preVetosAntes, Number( codigo ) );
+//           chrome.storage.sync.set( { preVetos: preVetosDepois } );
+//         }
+//       } );
+//     } );
+//   }
+// }
 
 function adicionarListenerCompleteMapas() {
   for ( const mapa of preVetosMapas ) {
@@ -639,26 +639,26 @@ function listenerButtonBackup() {
 }
 
 
-function listenerJogarCom() {
-  const radioButtons = document.getElementsByName( 'jogarCom' );
-  radioButtons.forEach( element => {
-    element.addEventListener( 'click', function () {
-      chrome.storage.sync.set( { jogarCom: element.value } );
-    } );
-  } );
-}
+// function listenerJogarCom() {
+//   const radioButtons = document.getElementsByName( 'jogarCom' );
+//   radioButtons.forEach( element => {
+//     element.addEventListener( 'click', function () {
+//       chrome.storage.sync.set( { jogarCom: element.value } );
+//     } );
+//   } );
+// }
 
-function marcarJogarCom() {
-  chrome.storage.sync.get( [ 'jogarCom' ], response => {
-    if ( !response.jogarCom ) { return false; }
-    const radioButtons = document.getElementsByName( 'jogarCom' );
-    radioButtons.forEach( element => {
-      if ( element.value === response.jogarCom ) {
-        element.checked = true;
-      }
-    } );
-  } );
-}
+// function marcarJogarCom() {
+//   chrome.storage.sync.get( [ 'jogarCom' ], response => {
+//     if ( !response.jogarCom ) { return false; }
+//     const radioButtons = document.getElementsByName( 'jogarCom' );
+//     radioButtons.forEach( element => {
+//       if ( element.value === response.jogarCom ) {
+//         element.checked = true;
+//       }
+//     } );
+//   } );
+// }
 
 const sliderDiff = document.getElementById( 'slider-rounds-diff' );
 const sliderMin = document.getElementById( 'slider-rounds-min' );

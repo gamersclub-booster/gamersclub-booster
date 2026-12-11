@@ -124,8 +124,14 @@ function injectHTML() {
   border: 1px solid #ffa50087;
   margin: 1rem auto;
   width: 100%;
+  flex: 0 0 100%;
+  box-sizing: border-box;
   overflow: hidden;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+.gc-stats-extension-host {
+  flex-wrap: wrap !important;
+  width: 100%;
 }
 .gc-stats-controls {
   display: flex;
@@ -255,9 +261,8 @@ function injectHTML() {
   margin-top: 0.4rem;
 }
 `;
-  const insertionPoint = document.querySelector( '.Lobby__ListContainer' ) ||
-    document.querySelector( '.LobbyHeader' );
-  if ( !insertionPoint || document.getElementById( 'gcStatsContainer' ) ) { return false; }
+  const extensionHost = document.querySelector( '#gc-ext-wrapper' );
+  if ( !extensionHost || document.getElementById( 'gcStatsContainer' ) ) { return false; }
 
   document.head.appendChild( style );
 
@@ -284,7 +289,8 @@ function injectHTML() {
     </div>
   `;
 
-  insertionPoint.parentNode.insertBefore( container, insertionPoint );
+  extensionHost.classList.add( 'gc-stats-extension-host' );
+  extensionHost.appendChild( container );
   return true;
 }
 
@@ -402,7 +408,7 @@ export const showStats = () => {
   chrome.storage.sync.get( [ 'showStats' ], async function ( result ) {
     if ( result.showStats ) {
       if ( !location.pathname.startsWith( '/lobby' ) ) { return; }
-      await waitForElement( '.Lobby__ListContainer, .LobbyHeader' );
+      await waitForElement( '#gc-ext-wrapper' );
       if ( !injectHTML() ) { return; }
       const header = document.getElementById( 'gcStatsHeader' );
       if ( header ) {
