@@ -190,7 +190,7 @@
         <input type="checkbox" id="autoCopiarIp" />
         <span class="checkmark"></span>
       </label>
-      <label class="container" for="autoConcordarTermosRanked" title="Aceita automaticamente os termos da ranked">
+      <label class="container" for="autoConcordarTermosRanked" title="Aceita os termos e busca partida na Ranked">
         <p class="descricao" translation-key="aceitar-termos-da-ranked"></p>
         <input type="checkbox" id="autoConcordarTermosRanked" />
         <span class="checkmark"></span>
@@ -263,6 +263,8 @@
     <!-- LOBBY -->
     <div class="pagina" id="lobby">
       <h3 class="subtitulo" translation-key="lobby"></h3>
+      <!-- Opções dependentes da criação forçada de lobby, mantidas inertes até revisão. -->
+      <template id="opcoes-criacao-forcada-desativadas">
       <label class="container" for="lobbyPrivada" title="Lobby privada" translation-key="lobby-privada"
         translation-attr="title">
         <p class="descricao" translation-key="lobby-privada"></p>
@@ -383,6 +385,7 @@
             </label> -->
         </div>
       </div>
+      </template>
       <h3 class="subtitulo" translation-key="chat"></h3>
       <label class="container" for="ocultarChat" title="Ocultar Chat" translation-key="ocultar-chat"
         translation-attr="title">
