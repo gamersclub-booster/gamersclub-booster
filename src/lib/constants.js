@@ -58,7 +58,7 @@ export const features = [
   'warmupTimer',
   'enviarLinkLobby',
   'enviarPartida',
-  'lobbyPrivada',
+  // 'lobbyPrivada', // Depende da criação forçada de lobby, temporariamente inativa.
   'ocultarChat',
   'chatFixoDireita',
   'autoKickNegativados',

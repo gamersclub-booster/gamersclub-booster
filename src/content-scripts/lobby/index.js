@@ -28,6 +28,7 @@ const initLobby = async () => {
   criarObserver( '.lobby,.ranking', somReady );
   criarObserver( '.lobby,.ranking', autoAceitarReady );
   criarObserver( '.lobby,.ranking', autoConcordarTermosRanked );
+  autoConcordarTermosRanked();
 
   criarObserver( '.lobby', lobbyLink );
   criarObserver( '.lobby', autoCopyLobbyLink );
