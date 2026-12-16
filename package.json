@@ -18,7 +18,8 @@
   },
   "dependencies": {
     "axios": "^1.18.0",
-    "jquery": "^3.7.1"
+    "jquery": "^3.7.1",
+    "protobufjs": "^7.6.6"
   },
   "devDependencies": {
     "@commitlint/cli": "^19.8.1",
