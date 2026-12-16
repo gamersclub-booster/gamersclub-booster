@@ -63,6 +63,7 @@ const debugGroupEnd = () => {
   // ==========================================
 
   let monitorActive = false;
+  let monitorGeneration = 0;
   let interceptorsInstalled = false;
   let domObserver = null;
   let rafPending = false;
@@ -168,7 +169,7 @@ const debugGroupEnd = () => {
    * Mescla as informações de uma sala, reconciliando jogadores e
    * gerenciando entradas e saídas (snapshots completos vs parciais).
    */
-  function mergeRoom( roomId, incomingPlayers, metadata = {} ) {
+  function mergeRoom( roomId, incomingPlayers, metadata = {}, removedPlayer = null ) {
     const strRoomId = String( roomId );
     const current = roomStore.get( strRoomId ) || {
       room_id: strRoomId,
@@ -177,10 +178,13 @@ const debugGroupEnd = () => {
 
     const isSnapshot = metadata.isSnapshot !== false;
     const currentPlayers = [ ...current.players ];
+    const removedIndex = removedPlayer ? findMatchingPlayerIndex( currentPlayers, removedPlayer ) : -1;
+    if ( removedIndex !== -1 ) { currentPlayers.splice( removedIndex, 1 ); }
     const updatedPlayers = [];
     const matchedOldIndices = new Set();
 
     incomingPlayers.forEach( incoming => {
+      if ( removedPlayer && findMatchingPlayerIndex( [ incoming ], removedPlayer ) !== -1 ) { return; }
       // Ignora jogadores sem identificador utilizável
       const hasId = Boolean( incoming.id && String( incoming.id ).trim() );
       const hasSteam = Boolean( incoming.steam_id && String( incoming.steam_id ).trim() );
@@ -206,6 +210,9 @@ const debugGroupEnd = () => {
         }
       }
     }
+
+    const playersRemoved = current.players.some( player => findMatchingPlayerIndex( updatedPlayers, player ) === -1 );
+    if ( playersRemoved ) { clearMonitorBadges(); }
 
     roomStore.set( strRoomId, {
       ...current,
@@ -352,11 +359,21 @@ const debugGroupEnd = () => {
     document.getElementById( STYLE_ID )?.remove();
   }
 
-  function clearDOMBadges() {
-    document.querySelectorAll(
-      '.gc-kdr-badge, .gc-kdr-room-badge, .gc-kdr-team-badge, .gcbooster-kdr-media, .gcbooster-kdr'
-    ).forEach( el => el.remove() );
+  function clearMonitorBadges() {
+    document.querySelectorAll( '.gc-kdr-badge, .gc-kdr-room-badge, .gc-kdr-team-badge' )
+      .forEach( el => el.remove() );
     document.querySelectorAll( '.gc-kdr-wrapper' ).forEach( el => el.classList.remove( 'gc-kdr-wrapper' ) );
+    document.querySelectorAll( '[data-gc-kdr], [data-gc-player-id]' ).forEach( el => {
+      delete el.dataset.gcKdr;
+      delete el.dataset.gcPlayerId;
+    } );
+  }
+
+  function clearDOMBadges() {
+    clearMonitorBadges();
+    document.querySelectorAll(
+      '.gcbooster-kdr-media, .gcbooster-kdr'
+    ).forEach( el => el.remove() );
   }
 
   /**
@@ -899,13 +916,22 @@ const debugGroupEnd = () => {
     const roomId = result.room_id;
     if ( !roomId ) { return; }
 
-    // Cada pacote Protobuf de sala representa a lista completa de membros naquele instante
-    mergeRoom( roomId, result.players, {
-      source: 'websocket',
-      isSnapshot: true,
-      game: result.game,
-      map: result.map
-    } );
+    if ( result.removeRoom ) {
+      if ( roomStore.delete( roomId ) ) {
+        clearMonitorBadges();
+        publishRoomData();
+      }
+      return;
+    }
+
+    if ( ( result.event === 'lobbyMemberLeft' || result.event === 'lobbyMemberKicked' ) && !result.removedPlayer ) {
+      console.warn( '[GC] Evento de saída sem identificador do jogador:', result.event );
+    }
+    const { players, removedPlayer, ...metadata } = result;
+    mergeRoom( roomId, players, {
+      ...metadata,
+      source: 'websocket'
+    }, removedPlayer );
 
     debugGroup(
       `%c[GC] Sala atualizada via WebSocket | ${roomId}`,
@@ -926,27 +952,21 @@ const debugGroupEnd = () => {
   const processFrame = ( buf, url ) => {
     if ( !monitorActive ) { return; }
 
-    if ( typeof socketDecoder.processFrame === 'function' ) {
-      socketDecoder.processFrame( buf, url );
-    } else if ( typeof socketDecoder._handleBuffer === 'function' ) {
-      socketDecoder._handleBuffer( buf, url );
-    }
+    socketDecoder.processFrame( buf, url );
   };
 
   function attachSocket( socket ) {
     if ( !socket || monitoredSockets.has( socket ) ) { return; }
     monitoredSockets.add( socket );
+    let pendingMessages = Promise.resolve();
 
     originalAddEventListener.call( socket, 'message', event => {
-      if ( !monitorActive ) { return; }
-
-      if ( event.data instanceof ArrayBuffer ) {
-        processFrame( event.data, socket.url );
-      } else if ( event.data instanceof Blob ) {
-        event.data.arrayBuffer()
-          .then( buffer => processFrame( buffer, socket.url ) )
-          .catch( err => debugLog( '[GC] Falha na conversão de Blob:', err ) );
-      }
+      if ( !monitorActive || !( event.data instanceof ArrayBuffer || event.data instanceof Blob ) ) { return; }
+      const generation = monitorGeneration;
+      pendingMessages = pendingMessages.then( async () => {
+        const buffer = event.data instanceof Blob ? await event.data.arrayBuffer() : event.data;
+        if ( monitorActive && generation === monitorGeneration ) { processFrame( buffer, socket.url ); }
+      } ).catch( error => console.warn( '[GC] Falha ao processar mensagem WebSocket:', error ) );
     } );
 
     debugLog( '[GC] WebSocket monitorado:', socket.url );
@@ -1075,6 +1095,7 @@ const debugGroupEnd = () => {
       }
 
       monitorActive = true;
+      monitorGeneration++;
       installInterceptors();
 
       if ( document.body ) {
@@ -1100,6 +1121,7 @@ const debugGroupEnd = () => {
       }
 
       monitorActive = false;
+      monitorGeneration++;
 
       // Remove listener de DOMContentLoaded pendente se houver
       if ( pendingDOMListener ) {
