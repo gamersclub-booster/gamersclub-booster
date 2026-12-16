@@ -4,6 +4,7 @@ import { getKdr, getLastMatch, getLevelProgress } from '../../lib/levelProgress.
 import { getMonthlyStats } from '../../lib/profileStats.mjs';
 
 const REQUEST_TIMEOUT_MS = 8000;
+const COLLAPSED_STORAGE_KEY = 'gcb-level-bar-collapsed';
 
 const fetchJson = async ( url, requestHeaders ) => {
   const response = await fetch( url, { headers: requestHeaders, signal: AbortSignal.timeout( REQUEST_TIMEOUT_MS ) } );
@@ -180,8 +181,8 @@ export const createPlayerLevelCard = ( { player, progress, kdr, lastMatch, host 
   );
   const body = $( '<div>' ).addClass( 'gcb-level-body' ).append( avatar, info, kdrInfo );
   const toggleButton = header.find( '.gcb-level-toggle' );
-  const toggle = () => {
-    const collapsed = card.toggleClass( 'gcb-collapsed' ).hasClass( 'gcb-collapsed' );
+  const setCollapsed = collapsed => {
+    card.toggleClass( 'gcb-collapsed', collapsed );
     toggleButton.attr( {
       'aria-expanded': String( !collapsed ),
       'aria-label': collapsed ? 'Expandir barra de level' : 'Recolher barra de level'
@@ -192,6 +193,20 @@ export const createPlayerLevelCard = ( { player, progress, kdr, lastMatch, host 
       avatar.attr( { role: 'button', tabindex: '0', 'aria-label': 'Expandir barra de level' } );
     } else {
       avatar.removeAttr( 'role tabindex aria-label' );
+    }
+  };
+  try {
+    setCollapsed( localStorage.getItem( COLLAPSED_STORAGE_KEY ) === 'true' );
+  } catch ( error ) {
+    console.warn( '[GC Booster] Não foi possível recuperar o estado da barra de level:', error );
+  }
+  const toggle = () => {
+    const collapsed = !card.hasClass( 'gcb-collapsed' );
+    setCollapsed( collapsed );
+    try {
+      localStorage.setItem( COLLAPSED_STORAGE_KEY, String( collapsed ) );
+    } catch ( error ) {
+      console.warn( '[GC Booster] Não foi possível salvar o estado da barra de level:', error );
     }
   };
   toggleButton.on( 'click', toggle );
