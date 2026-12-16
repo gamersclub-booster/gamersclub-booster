@@ -59,7 +59,11 @@ export async function fetchPlayerProfileHtml( gcPlayerId ) {
     let timeoutId = null;
 
     try {
-      const url = `https://gamersclub.com.br/player/${idStr}`;
+      // A GC passou a servir os perfis no host ativo (por exemplo beta.gamersclub.com.br).
+      // O domínio raiz redireciona para uma página sem os dados de cadastro e, por
+      // ser cross-origin, também não recebe as credenciais da sessão atual.
+      const profileOrigin = window.location.origin || 'https://gamersclub.com.br';
+      const url = new URL( `/player/${encodeURIComponent( idStr )}`, profileOrigin ).toString();
 
       if ( typeof AbortController !== 'undefined' ) {
         controller = new AbortController();

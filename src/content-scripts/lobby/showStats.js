@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { GC_URL, headers } from '../../lib/constants';
 import { getUserInfo } from '../../lib/dom';
+import { waitForElement } from '../../utils';
 
 const { plID: PLAYER_ID } = getUserInfo();
 const PAGE_SIZE = 20;
@@ -123,8 +124,14 @@ function injectHTML() {
   border: 1px solid #ffa50087;
   margin: 1rem auto;
   width: 100%;
+  flex: 0 0 100%;
+  box-sizing: border-box;
   overflow: hidden;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+.gc-stats-extension-host {
+  flex-wrap: wrap !important;
+  width: 100%;
 }
 .gc-stats-controls {
   display: flex;
@@ -254,6 +261,9 @@ function injectHTML() {
   margin-top: 0.4rem;
 }
 `;
+  const extensionHost = document.querySelector( '#gc-ext-wrapper' );
+  if ( !extensionHost || document.getElementById( 'gcStatsContainer' ) ) { return false; }
+
   document.head.appendChild( style );
 
   const container = document.createElement( 'div' );
@@ -279,11 +289,9 @@ function injectHTML() {
     </div>
   `;
 
-  const lobbyHeader = document.querySelector( '.LobbyHeader' );
-  if ( lobbyHeader ) {
-    lobbyHeader.parentNode.insertBefore( container, lobbyHeader );
-  }
-
+  extensionHost.classList.add( 'gc-stats-extension-host' );
+  extensionHost.appendChild( container );
+  return true;
 }
 
 function renderStats( stats ) {
@@ -397,9 +405,11 @@ async function loadStatsForPeriod( monthsCount ) {
 
 export const showStats = () => {
 
-  chrome.storage.sync.get( [ 'showStats' ], function ( result ) {
+  chrome.storage.sync.get( [ 'showStats' ], async function ( result ) {
     if ( result.showStats ) {
-      injectHTML();
+      if ( !location.pathname.startsWith( '/lobby' ) ) { return; }
+      await waitForElement( '#gc-ext-wrapper' );
+      if ( !injectHTML() ) { return; }
       const header = document.getElementById( 'gcStatsHeader' );
       if ( header ) {
         header.addEventListener( 'click', () => {

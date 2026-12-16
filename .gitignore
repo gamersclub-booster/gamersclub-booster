@@ -95,3 +95,6 @@ Thumbs.db
 
 *test.js
 .env
+
+# Local project notes and QA reports
+/docs/

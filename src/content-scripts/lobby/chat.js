@@ -10,7 +10,6 @@ export const ocultarChat = async () => {
   } );
 };
 
-
 export const chatFixoDireita = async () => {
   await waitForElement( '.ChatPreview' );
   chrome.storage.sync.get( [ 'chatFixoDireita' ], function ( result ) {
@@ -26,28 +25,4 @@ export const chatFixoDireita = async () => {
         1.157.14 1.74.194V21l4.155-4.155"/></svg>`;
     }
   } );
-};
-
-export const ocultarFiltrosSala = async () => {
-  await waitForElement( '.MyRoomFilters' );
-
-  chrome.storage.sync.get( [ 'autoHideFilter' ], function ( result ) {
-    if ( result.autoHideFilter ) {
-      const content = document.createElement( 'button' );
-      content.classList.add( 'gcboost-show-filter' );
-      content.classList.add( 'draw-orange' );
-      content.title = '[GC Booster]: Ocultar Filtros';
-
-      content.innerHTML = '<span class="gcboost-arrow-down" />';
-
-      content.addEventListener( 'click', () => {
-        document.body.classList.toggle( 'gcboost-hide-filter' );
-      } );
-
-      // Wait for the MyRoomFilters element to be available before appending
-      document.body.classList.add( 'gcboost-hide-filter' );
-      document.body.querySelector( '.MyRoomFilters' ).append( content );
-    }
-  }
-  );
 };

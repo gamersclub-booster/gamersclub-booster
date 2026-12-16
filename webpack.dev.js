@@ -13,7 +13,6 @@ module.exports = {
     'index': glob.sync( './src/options/*.js' ).map( f => path.resolve( __dirname, f ) ),
     'content-scripts/main': contentScripts( 'main' ),
     'content-scripts/lobby': contentScripts( 'lobby' ),
-    'content-scripts/missions': contentScripts( 'missions' ),
     'content-scripts/team': contentScripts( 'team' ),
     'content-scripts/my-matches': contentScripts( 'my-matches' ),
     'content-scripts/profile': contentScripts( 'profile' ),
