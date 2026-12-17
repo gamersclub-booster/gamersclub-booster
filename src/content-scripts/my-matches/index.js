@@ -5,7 +5,7 @@ const ESPERA_ATUALIZACAO = 2500;
 
 const criarCampo = ( modelo, label, valor, titulo, cor ) => {
   const campo = modelo.cloneNode( false );
-  const paragrafos = modelo.querySelectorAll( 'p' );
+  const paragrafos = modelo.querySelectorAll( ':scope > p' );
   const labelElement = paragrafos[0].cloneNode( false );
   const valueElement = paragrafos[1].cloneNode( false );
 
@@ -22,19 +22,17 @@ const adicionarResumoPartida = ( link, dados ) => {
   const container = link.parentElement;
   if ( !container || container.dataset.gcBoosterMatchAudited ) { return; }
 
-  const modelo = container.querySelector( ':scope > div' );
+  const modelo = [ ...container.children ].find( elemento =>
+    elemento.tagName === 'DIV' && elemento.querySelectorAll( ':scope > p' ).length >= 2
+  );
   if ( !modelo ) { return; }
 
-  const xp = Number( dados.jogos.xpChange );
-  const xpLabel = Number.isFinite( xp ) && xp > 0 ? `+${xp}` : String( dados.jogos.xpChange );
   const jogadores = [
     ...( dados.jogos.players?.team_a || [] ),
     ...( dados.jogos.players?.team_b || [] )
   ];
   const banidos = jogadores.filter( jogador => jogador.player?.banned || jogador.banned ).length;
   const banValue = banidos > 0 ? `Sim (${banidos})` : 'Não';
-
-  const campoXp = criarCampo( modelo, 'Pontos', xpLabel, 'Seus pontos nessa partida', xp >= 0 ? '#16e5b4' : '#dc1400' );
   const campoBan = criarCampo(
     modelo,
     'Banidos',
@@ -43,15 +41,14 @@ const adicionarResumoPartida = ( link, dados ) => {
     banidos > 0 ? '#dc1400' : '#16e5b4'
   );
 
-  campoXp.dataset.gcBoosterMatchAudit = 'points';
   campoBan.dataset.gcBoosterMatchAudit = 'bans';
-  container.insertBefore( campoXp, link );
   container.insertBefore( campoBan, link );
   container.dataset.gcBoosterMatchAudited = 'true';
 };
 
 const verificarPartida = async ( link, retries = 0 ) => {
   if ( retries > 3 || link.parentElement?.dataset.gcBoosterMatchAudited ) { return; }
+  if ( !link.querySelector( 'svg' ) ) { return; }
 
   try {
     const url = `${link.href.replace( /\/$/, '' )}/1`;
@@ -62,7 +59,7 @@ const verificarPartida = async ( link, retries = 0 ) => {
     if ( !dados.jogos ) { throw new Error( 'Dados da partida indisponíveis' ); }
     adicionarResumoPartida( link, dados );
   } catch ( _error ) {
-    log( 'Não foi possível carregar os pontos e banimentos da partida.' );
+    log( 'Não foi possível carregar os banimentos da partida.' );
     if ( retries < 3 ) {
       await new Promise( resolve => setTimeout( resolve, 1000 ) );
       return verificarPartida( link, retries + 1 );
@@ -71,7 +68,8 @@ const verificarPartida = async ( link, retries = 0 ) => {
 };
 
 const initVerificarPartidas = async () => {
-  const links = [ ...document.querySelectorAll( SELETOR_LINK_PARTIDAS ) ];
+  const links = [ ...document.querySelectorAll( SELETOR_LINK_PARTIDAS ) ]
+    .filter( link => link.querySelector( 'svg' ) );
   await Promise.all( links.map( ( link, index ) => new Promise( resolve => {
     setTimeout( () => resolve( verificarPartida( link ) ), index * 100 );
   } ) ) );
