@@ -3,13 +3,6 @@ import { log } from '../../lib/dom';
 const SELETOR_LINK_PARTIDAS = 'a[href*="/lobby/match/"]';
 const ESPERA_ATUALIZACAO = 2500;
 
-const limparResumoAntigo = () => {
-  document.querySelectorAll( '[data-gc-booster-match-audit]' ).forEach( campo => campo.remove() );
-  document.querySelectorAll( '[data-gc-booster-match-audited]' ).forEach( container => {
-    delete container.dataset.gcBoosterMatchAudited;
-  } );
-};
-
 const criarCampo = ( modelo, label, valor, titulo, cor ) => {
   const campo = modelo.cloneNode( false );
   const paragrafos = modelo.querySelectorAll( ':scope > p' );
@@ -86,8 +79,6 @@ const atualizarPartidas = async () => {
   await new Promise( resolve => setTimeout( resolve, ESPERA_ATUALIZACAO ) );
   await initVerificarPartidas();
 };
-
-limparResumoAntigo();
 
 $( 'body' ).on( 'change', '#dateFilterMatches, select, #myMatchesPagination .block-mobile', atualizarPartidas );
 $( 'body' ).on( 'click', '#myMatchesPagination button:not(.btn-active):not(.clicked)', function ( event ) {
