@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "GamersClub Booster",
   "description": "Extensão para o Google Chrome que adiciona algumas melhorias na plataforma da GamersClub.",
-  "version": "2.100.3",
+  "version": "2.100.4",
   "icons": {
     "16": "images/icon_16.png",
     "32": "images/icon_32.png",
@@ -14,18 +14,32 @@
     "https://cs.gamersclub.gg/",
     "https://discord.com/api/webhooks/*"
   ],
-  "permissions": ["storage"],
+  "permissions": [
+    "storage"
+  ],
   "content_scripts": [
     {
-      "matches": ["*://*.gamersclub.com.br/*", "*://cs.gamersclub.gg/*"],
-      "js": ["content-scripts/kdr-monitor.js"],
+      "matches": [
+        "*://*.gamersclub.com.br/*",
+        "*://cs.gamersclub.gg/*"
+      ],
+      "js": [
+        "content-scripts/kdr-monitor.js"
+      ],
       "run_at": "document_start",
       "world": "MAIN"
     },
     {
-      "matches": ["*://*.gamersclub.com.br/*", "*://cs.gamersclub.gg/*"],
-      "js": ["content-scripts/main.js"],
-      "css": ["content.css"],
+      "matches": [
+        "*://*.gamersclub.com.br/*",
+        "*://cs.gamersclub.gg/*"
+      ],
+      "js": [
+        "content-scripts/main.js"
+      ],
+      "css": [
+        "content.css"
+      ],
       "run_at": "document_end"
     },
     {
@@ -35,7 +49,9 @@
         "*://*.gamersclub.com.br/my-matches*",
         "*://cs.gamersclub.gg/my-matches*"
       ],
-      "js": ["content-scripts/my-matches.js"],
+      "js": [
+        "content-scripts/my-matches.js"
+      ],
       "run_at": "document_end"
     },
     {
@@ -43,7 +59,9 @@
         "*://*.gamersclub.com.br/team/matches/*",
         "*://cs.gamersclub.gg/team/matches/*"
       ],
-      "js": ["content-scripts/team.js"],
+      "js": [
+        "content-scripts/team.js"
+      ],
       "run_at": "document_end"
     },
     {
@@ -57,7 +75,9 @@
         "*://*.gamersclub.com.br/hub*",
         "*://cs.gamersclub.gg/hub*"
       ],
-      "js": ["content-scripts/lobby.js"],
+      "js": [
+        "content-scripts/lobby.js"
+      ],
       "run_at": "document_end"
     },
     {
@@ -67,7 +87,9 @@
         "*://*.gamersclub.com.br/player*",
         "*://cs.gamersclub.gg/player*"
       ],
-      "js": ["content-scripts/profile.js"],
+      "js": [
+        "content-scripts/profile.js"
+      ],
       "run_at": "document_end"
     }
   ],
@@ -79,7 +101,9 @@
         "events-listener.js",
         "jquery-3.7.1.min.js"
       ],
-      "matches": ["<all_urls>"]
+      "matches": [
+        "<all_urls>"
+      ]
     }
   ],
   "options_ui": {
