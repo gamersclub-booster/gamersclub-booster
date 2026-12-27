@@ -4,7 +4,7 @@ import { sendLobby } from '../../lib/discord';
 import { alertaMsg } from '../../lib/messageAlerts';
 
 const BUTTON_ID = 'discordLobbyButton';
-const LOBBY_ROOM_SELECTOR = 'button.MyRoomHeader__button.MyRoomHeader__button--delete-room';
+const LOBBY_ROOM_SELECTOR = 'button.MyRoomHeader__exitButton';
 
 const isButtonAlreadyAdded = () => document.getElementById( BUTTON_ID ) !== null;
 
@@ -60,7 +60,9 @@ const createDiscordButton = discordSvgUrl => {
   button.title = 'Enviar lobby Discord';
   button.setAttribute( 'data-jsaction', 'gcCommonTooltip' );
   button.setAttribute( 'data-tip-text', 'Enviar lobby Discord' );
-  button.style.cssText = 'width:75px;margin-left:var(--wasd-spacing-xxs);background:#5865F2';
+  button.style.cssText = 'align-items:center;background:#5865F2;' +
+    'border:var(--wasd-border-width-thin) solid #5865F2;border-radius:.125rem;display:flex;flex-shrink:0;' +
+    'height:2rem;justify-content:center;margin:0;padding:0;transition:background .12s ease;width:2rem';
 
   const img = document.createElement( 'img' );
   img.src = discordSvgUrl;
@@ -89,7 +91,7 @@ const addDiscordButton = webhookUrl => {
 
     discordButton.disabled = true;
     const originalText = discordButton.innerHTML;
-    discordButton.innerHTML = '<span>Enviando...</span>';
+    discordButton.innerHTML = '<span class="gcbooster-spinner"></span>';
 
     try {
       await sendLobbyToDiscord( webhookUrl );
