@@ -3,6 +3,11 @@ on:
   push:
     branches:
       - development
+
+concurrency:
+  group: build-and-tag-development
+  queue: max
+
 jobs:
   publish:
     permissions:
@@ -28,17 +33,20 @@ jobs:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           release_branches: "development"
 
-      - name: Replace ${{ steps.tag_version.outputs.previous_version }} with ${{ steps.tag_version.outputs.new_version }} in project files
-        id: find_and_replace
-        uses: jacobtomlinson/gha-find-replace@master
-        with:
-          find: "${{ steps.tag_version.outputs.previous_version }}"
-          replace: "${{ steps.tag_version.outputs.new_version }}"
-          exclude: "node_modules"
-          include: "*.json"
-
       - name: Bundle with Webpack
         run: npm run build
+
+      - name: Set version in release manifest
+        env:
+          NEW_VERSION: ${{ steps.tag_version.outputs.new_version }}
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const version = process.env.NEW_VERSION.replace(/^v/, '');
+          const manifest = JSON.parse(fs.readFileSync('dist/manifest.json', 'utf8'));
+          manifest.version = version;
+          fs.writeFileSync('dist/manifest.json', `${JSON.stringify(manifest, null, 2)}\n`);
+          NODE
 
       - name: Upload release artifact
         uses: actions/upload-artifact@v4
@@ -46,19 +54,58 @@ jobs:
           name: Release ${{ steps.tag_version.outputs.new_tag }}
           path: dist
 
+      - name: Commit version ${{ steps.tag_version.outputs.new_version }}
+        env:
+          NEW_VERSION: ${{ steps.tag_version.outputs.new_version }}
+        run: |
+          git fetch origin development:refs/remotes/origin/development
+          git checkout -B version-bump origin/development
+
+          node <<'NODE'
+          const fs = require('node:fs');
+          const version = process.env.NEW_VERSION.replace(/^v/, '');
+          const packageVersion = `v${version}`;
+
+          const packageJson = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          packageJson.version = packageVersion;
+          fs.writeFileSync('package.json', `${JSON.stringify(packageJson, null, 2)}\n`);
+
+          const lockfile = JSON.parse(fs.readFileSync('package-lock.json', 'utf8'));
+          lockfile.version = packageVersion;
+          lockfile.packages[''].version = packageVersion;
+          fs.writeFileSync('package-lock.json', `${JSON.stringify(lockfile, null, 2)}\n`);
+
+          const manifest = JSON.parse(fs.readFileSync('manifest.json', 'utf8'));
+          manifest.version = version;
+          fs.writeFileSync('manifest.json', `${JSON.stringify(manifest, null, 2)}\n`);
+          NODE
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json manifest.json package-lock.json
+
+          if git diff --cached --quiet; then
+            echo "Version files already match ${NEW_VERSION}; skipping version commit."
+            exit 0
+          fi
+
+          git commit -m "Versão ${NEW_VERSION} [skip ci]"
+
+          for attempt in 1 2 3; do
+            git fetch origin development:refs/remotes/origin/development
+            git rebase origin/development
+            if git push origin HEAD:development; then
+              exit 0
+            fi
+            sleep $((attempt * 2))
+          done
+
+          exit 1
+
       - name: Delete tag if job fails
-        if: ${{ failure() }}
+        if: ${{ failure() && steps.tag_version.outputs.new_tag != '' }}
         uses: dev-drprasad/delete-tag-and-release@v0.2.1
         with:
           tag_name: ${{ steps.tag_version.outputs.new_tag }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Commit version ${{ steps.tag_version.outputs.new_version }}
-        uses: stefanzweifel/git-auto-commit-action@v4
-        with:
-          file_pattern: package.json manifest.json package-lock.json
-          commit_message: Versão ${{ steps.tag_version.outputs.new_version }} [skip ci]
-          commit_options: "--no-verify"
-          skip_dirty_check: true
-          skip_fetch: false
