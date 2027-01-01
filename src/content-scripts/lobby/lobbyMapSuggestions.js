@@ -278,6 +278,15 @@ export async function lobbyMapSuggestions( partidaId = '' ) {
     return badge;
   }
 
+  function escapeHtml( value ) {
+    return String( value )
+      .replaceAll( '&', '&amp;' )
+      .replaceAll( '<', '&lt;' )
+      .replaceAll( '>', '&gt;' )
+      .replaceAll( '"', '&quot;' )
+      .replaceAll( '\'', '&#39;' );
+  }
+
   function adicionarTooltip( element, team, mapName, lobbyDataParaCalculo ) {
     const teamData = team === 'a' ? lobbyDataParaCalculo.timeA : lobbyDataParaCalculo.timeB;
 
@@ -314,14 +323,16 @@ export async function lobbyMapSuggestions( partidaId = '' ) {
       ( teamAElement?.textContent?.trim() || lobbyDataParaCalculo.timeA[0]?.nome || 'Time A' ) :
       ( teamBElement?.textContent?.trim() || lobbyDataParaCalculo.timeB[0]?.nome || 'Time B' );
     const tooltipColor = team === 'a' ? COLOR_A_SOLID : COLOR_B_SOLID;
+    const safeNomeTime = escapeHtml( nomeTime );
+    const safeMapName = escapeHtml( mapName );
 
     tooltip.innerHTML = `
     <div style="font-weight:600; margin-bottom:5px; text-align:center; color:${tooltipColor};">
-      ${nomeTime} – ${mapName}
+      ${safeNomeTime} – ${safeMapName}
     </div>
     ${jogadores.length > 0 ? jogadores.map( j => `
       <div style="margin-bottom:4px;">
-        <strong>- ${j.nome}</strong>: ${j.vitorias}V / ${j.partidas}P 
+        <strong>- ${escapeHtml( j.nome )}</strong>: ${j.vitorias}V / ${j.partidas}P 
         <span style="color:${tooltipColor}">(${j.winRate.toFixed( 1 )}%)</span>
       </div>
     ` ).join( '' ) : '<div style="margin-bottom:4px; color: #999;">Sem dados disponíveis</div>'}
