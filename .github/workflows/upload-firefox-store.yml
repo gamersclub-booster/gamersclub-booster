@@ -3,6 +3,8 @@ on:
   workflow_dispatch:
   release:
     types: [published]
+permissions:
+  contents: read
 jobs:
   publish:
     name: Release to Firefox Store
