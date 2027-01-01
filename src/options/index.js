@@ -688,7 +688,7 @@ sliderDiff.addEventListener( 'change', function () {
 
 function completeMaxDiffText() {
   const value = sliderDiff.value;
-  document.getElementById( 'rounds-diff' ).innerHTML = value + ' rounds';
+  document.getElementById( 'rounds-diff' ).textContent = value + ' rounds';
   chrome.storage.sync.set( { 'roundsDiff': value } );
 }
 
@@ -698,7 +698,7 @@ sliderMin.addEventListener( 'change', function () {
 
 function completeMinText() {
   const value = sliderMin.value;
-  document.getElementById( 'rounds-min' ).innerHTML = value + ' rounds';
+  document.getElementById( 'rounds-min' ).textContent = value + ' rounds';
   chrome.storage.sync.set( { 'roundsMin': value } );
 }
 
@@ -708,7 +708,7 @@ sliderMax.addEventListener( 'change', function () {
 
 function completeMaxText() {
   const value = sliderMax.value;
-  document.getElementById( 'rounds-max' ).innerHTML = value + ' rounds';
+  document.getElementById( 'rounds-max' ).textContent = value + ' rounds';
   chrome.storage.sync.set( { 'roundsMax': value } );
 }
 
